@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+  <!-- THE PART OF A VARIANT'S PRICE NO ATTRIBUTE CAN SAY (owner, 2026-11-28).
+       Set by the 2"/3" track merge on the few 3" lengths that step up more
+       than the 2" ones, so every variant kept its price. Shown, so a price
+       that differs from "product + extras" is never a mystery, and editable
+       here like the rest of the variant's pricing. -->
+  <record id="view_variant_price_adjust" model="ir.ui.view">
+    <field name="name">product.product.variant.price.adjust</field>
+    <field name="model">product.product</field>
+    <field name="inherit_id" ref="product.product_variant_easy_edit_view"/>
+    <field name="arch" type="xml">
+      <xpath expr="//group[@name='pricing']" position="inside">
+        <field name="aa_price_adjust" widget="monetary"
+               options="{'currency_field': 'currency_id'}"/>
+      </xpath>
+    </field>
+  </record>
+
+</odoo>

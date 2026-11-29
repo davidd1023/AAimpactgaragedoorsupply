@@ -73,7 +73,13 @@ class ProductProduct(models.Model):
         if not (horizontal or vertical):
             return None
 
-        size = _SIZE.search(text)
+        # THE SIZE IS A CHOICE NOW, NOT THE START OF THE NAME (owner,
+        # 2026-11-28: 2" and 3" folded into one Horizontal Track and one
+        # Vertical Track). The variant says it in its Track Size value; the
+        # old name, still on archived products and old order lines, says it
+        # first. Either answer is "2" or "3".
+        size = self._aa_chosen_track_size() or (
+            _SIZE.search(text) and _SIZE.search(text).group(1))
         colour = _COLOUR.search(text)
 
         # THE LENGTH IS THE INCHES THAT IS NOT THE SIZE, which is what the
@@ -88,11 +94,31 @@ class ProductProduct(models.Model):
 
         return {
             "kind": "vertical" if vertical else "horizontal",
-            "size": size.group(1),
+            "size": size,
             "length": float(inches.group(1)),
             "door": int(feet.group(1)) if feet else None,
             "colour": colour.group(1).title(),
         }
+
+    def _aa_chosen_track_size(self):
+        """"2" or "3" from this variant's Track Size value, else "".
+
+        Read by the attribute's XML id first and by its name after, so a
+        Track Size somebody made by hand is understood too. Only a bare
+        2" or 3" counts: anything else is not a size this shop stocks, and
+        no answer is better than a wrong flag angle.
+        """
+        self.ensure_one()
+        attribute = self.env.ref(
+            "spring_engineering.attribute_track_size", raise_if_not_found=False)
+        for ptav in self.product_template_attribute_value_ids:
+            if not (ptav.attribute_id == attribute or (
+                    ptav.attribute_id.name or "").strip().lower() == "track size"):
+                continue
+            hit = re.match(r'^\s*(\d)\s*"?\s*$', ptav.name or "")
+            if hit and hit.group(1) in ("2", "3"):
+                return hit.group(1)
+        return ""
 
     def _aa_raw_track_facts(self):
         """{kind, size, inches, colour, line} for a RAW track, or None.

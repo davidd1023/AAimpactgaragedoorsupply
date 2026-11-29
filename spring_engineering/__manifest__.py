@@ -20,7 +20,7 @@
     # load, and a field declared in Python has no column behind it. That is
     # exactly how main and Prod both reached 19.0.2.28.0 carrying different
     # code. Every number since is deliberately ahead of what Prod holds.
-    'version': '19.0.2.58.0',
+    'version': '19.0.2.59.0',
     'category': 'Engineering',
     'summary': 'Spring engineering calculator',
     # Odoo warns on every registry load without this.
@@ -41,6 +41,7 @@
         'data/trim_data.xml',
         'data/variant_attributes_data.xml',
         'views/variant_merge_views.xml',
+        'views/track_size_views.xml',
         'views/spring_engineering_views.xml',
         'views/spring_engineering_templates.xml',
         'views/custom_torsion_spring_templates.xml',

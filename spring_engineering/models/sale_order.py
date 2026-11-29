@@ -511,13 +511,28 @@ class SaleOrder(models.Model):
         except (TypeError, ValueError):
             return self.env["product.product"]
 
+    def _track_prep_track_size(self, product):
+        """"2", "3" or None for a track product - its Track Size first.
+
+        SINCE 2" AND 3" ARE ONE PRODUCT (owner, 2026-11-28) the size is a
+        variant value, and the name no longer leads with it: the display name
+        reads 'Vertical Track (3", Black, ...)'. The value is asked first; the
+        name and the part number (CH-VT-3") are still read after, for the
+        archived products old orders point at.
+        """
+        if product:
+            size = product._aa_chosen_track_size()
+            if size:
+                return size
+
+        return self._track_prep_track_size_from_name(
+            product.display_name if product else "")
+
     def _track_prep_flag_product(self, line):
         """The flag angle matching a cart line's track - finish AND size."""
-        name = line.product_id.display_name or ""
-
         return self._track_prep_flag_for_colour(
             self._track_prep_colour(line),
-            self._track_prep_track_size_from_name(name),
+            self._track_prep_track_size(line.product_id),
         )
 
     def _track_prep_flag_states_a_size(self, text, colour):
@@ -637,8 +652,7 @@ class SaleOrder(models.Model):
             )
 
         colour = self._track_prep_colour_from_name(product.display_name or "")
-        track_size = self._track_prep_track_size_from_name(
-            product.display_name or "")
+        track_size = self._track_prep_track_size(product)
 
         if not colour:
             return {}, _(

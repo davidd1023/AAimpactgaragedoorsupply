@@ -44,6 +44,11 @@
                            product each, move their stock onto the new variants
                            and archive the old products. Families that do not
                            add up are left alone. Continue?"/>
+          <!-- 2" + 3" tracks into one product per type (owner, 2026-11-28),
+               and only that. -->
+          <button name="action_merge_track_sizes" type="object"
+                  string="Merge 2&quot; + 3&quot; tracks" class="btn-secondary"
+                  confirm="This folds the 2&quot; and 3&quot; prepared tracks into one Horizontal Track and one Vertical Track. The tracks keep their stock, reservations and prices; nothing else in the catalogue is merged. Continue?"/>
           <button string="Close" class="btn-secondary" special="cancel"/>
         </footer>
       </form>

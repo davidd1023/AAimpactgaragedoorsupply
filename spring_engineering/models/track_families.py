@@ -57,6 +57,12 @@ class ProductTemplate(models.Model):
 
         found = {}
 
+        # FOLDED BY SIZE ALREADY (owner, 2026-11-28): "2" Horizontal Track"
+        # was renamed "Horizontal Track" and holds the 3" too, so its old
+        # one-per-length products - archived, still named - must not be read
+        # as a family waiting to be merged a second time.
+        folded = self._aa_track_size_merged_kinds()
+
         for template in templates:
             variants = template.with_context(
                 active_test=False).product_variant_ids
@@ -70,6 +76,9 @@ class ProductTemplate(models.Model):
             facts = variants._aa_track_facts()
 
             if not facts:
+                continue
+
+            if facts["kind"] in folded:
                 continue
 
             key = (facts["size"], facts["kind"])

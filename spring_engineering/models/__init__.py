@@ -15,3 +15,4 @@ from . import variant_merge_wizard
 from . import track_facts
 from . import track_families
 from . import raw_track_families
+from . import track_size_merge

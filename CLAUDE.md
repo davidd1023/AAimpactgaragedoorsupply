@@ -6422,3 +6422,40 @@ held a picked 3" Horizontal RAW 9'6" Black, which would hold back the whole
 
 Not installable here: `aa_shop_floor` needs `mrp_workorder` (Enterprise), so
 its changes were compiled and are proved on the Odoo.sh build, not locally.
+
+## 2" AND 3" PREPARED TRACKS ARE ONE PRODUCT PER TYPE (owner, 2026-11-28)
+
+*"quiero los tracks de 2" y 3" en un solo producto con las medidas y colores
+de variantes y sub variantes sin afectar nada mas"* - two products, he chose:
+**Horizontal Track** and **Vertical Track**, each Track Size (2"/3") ->
+Colour -> Length (the vertical keeps Track Preparation). **RAW stays as it
+is.** And, interrupting: *"un track terminado se reserva unicamente para la
+orden q fue echa"*.
+
+**THE 3" VARIANTS ARE MOVED, NOT RE-MADE** (`models/track_size_merge.py`):
+`product_tmpl_id` is rewritten on each live 3" product.product and its values
+swapped for the 2" template's own records + 3". Ids kept, so stock,
+reservations, open MOs, sale lines, costs, part numbers and barcodes never
+move. The catalogue-merge engine was NOT used for this: it re-creates
+variants and re-reserves, and a finished track must stay with its order.
+
+**PRICES**: the 3" long lengths step up more than the 2" ones (+48.92 vs
++41.57 horizontal), which additive extras cannot say. The size carries the
+common gap; `product.product.aa_price_adjust` (on the variant form) carries
+the rest and is added into Odoo's own `price_extra`. Every price is checked
+before the family commits.
+
+**THE PREP BOMS**: each size had a template BoM drawing its own RAW by
+Colour/Length values. The 3" lines are MOVED (records, so open moves keep
+their `bom_line_id`) onto the 2" BoM and every line is tagged with its size;
+open MOs' `bom_id` follows; the old BoM is archived.
+
+**THE SIZE IS READ OFF THE VARIANT** - `_aa_chosen_track_size()` in
+`track_facts.py`, used by `_aa_track_facts` and the flag-angle pick
+(`sale.order._track_prep_track_size`). Display names now END with the size:
+`Horizontal Track (Black, 96", 3")` - ptavs order by line id.
+`track_families.py` skips a type once folded, or its archived one-per-length
+products would be offered for merging again.
+
+Run from **Inventory > Configuration > Catalogue Merge > "Merge 2" + 3"
+tracks"** - its own button, so it never merges another family with it.
