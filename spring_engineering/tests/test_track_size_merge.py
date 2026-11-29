@@ -250,12 +250,14 @@ class TestRawTrackSizeMerge(TransactionCase):
         cls.angle = env["product.product"].create({
             "name": "2x2 Angle ATL (11'6\")", "type": "consu"})
         cls.pieces = {}
+        # The base (2" Black CHI) is made LAST on purpose: a one-piece
+        # product moved before its choices are written collides with it.
         for name, cost in (
-                ('2" Horizontal Track RAW - 9\'6" Black', 20.0),
+                ('3" Horizontal Track RAW - 9\'6" Black', 30.0),
                 ('2" Horizontal Track RAW - 11\'6" Galvanized', 22.0),
                 ('2" Horizontal Track RAW - 11\'6" Galvanized ATL', 21.0),
-                ('3" Horizontal Track RAW - 9\'6" Black', 30.0),
-                ('3" Horizontal Track RAW - 11\'6" White', 33.0)):
+                ('3" Horizontal Track RAW - 11\'6" White', 33.0),
+                ('2" Horizontal Track RAW - 9\'6" Black', 20.0)):
             tmpl = env["product.template"].create({
                 "name": name, "type": "consu", "is_storable": True,
                 "list_price": 1.0, "sale_ok": False})

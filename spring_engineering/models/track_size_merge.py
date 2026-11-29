@@ -196,7 +196,8 @@ class ProductTemplate(models.Model):
         merged = self._aa_track_size_survivor(survivor_name)
         if merged:
             report["state"] = "already merged"
-            report["variants"] = len(merged.product_variant_ids)
+            report["variants"] = len(merged.with_context(
+                active_test=True).product_variant_ids)
             return report
 
         base, other = self._aa_track_size_pair(two_name, three_name, report)
@@ -660,7 +661,8 @@ class ProductTemplateRaw(models.Model):
         merged = self._aa_track_size_survivor(survivor_name)
         if merged:
             report["state"] = "already merged"
-            report["variants"] = len(merged.product_variant_ids)
+            report["variants"] = len(merged.with_context(
+                active_test=True).product_variant_ids)
             return report
 
         pieces = self._aa_raw_pieces(kind)
@@ -808,7 +810,11 @@ class ProductTemplateRaw(models.Model):
                                     ptav.product_attribute_value_id.id), ptav)
             return out
 
-        for tmpl in templates:
+        # THE BASE FIRST, AND THE TEMPLATE LAST. Odoo allows one live variant
+        # per (template, combination), and a one-piece product's combination
+        # is empty - so a piece moved before its choices are written collides
+        # with the base's own piece, which is also still empty.
+        for tmpl in [base] + [t for t in templates if t != base]:
             variant, f = pieces[tmpl]
             chosen = [made[SIZE_ATTRIBUTE][size_vals[f["size"]].id],
                       made[RAW_LENGTH][length_vals[f["inches"]].id],
@@ -817,8 +823,6 @@ class ProductTemplateRaw(models.Model):
                 chosen.append(made[RAW_LINE][line_vals[f["line"]].id])
             values = {"product_template_attribute_value_ids":
                       [(6, 0, [c.id for c in chosen])]}
-            if tmpl != base:
-                values["product_tmpl_id"] = base.id
             if "aa_variant_prep_part_id" in variant._fields \
                     and tmpl.aa_prep_part_id and not variant.aa_variant_prep_part_id:
                 values.update({
@@ -829,6 +833,10 @@ class ProductTemplateRaw(models.Model):
             if tmpl.image_1920 and not variant.image_variant_1920:
                 values["image_variant_1920"] = tmpl.image_1920
             variant.write(values)
+            self.env.flush_all()
+            if tmpl != base:
+                variant.write({"product_tmpl_id": base.id})
+                variant.flush_recordset()
 
             for seller in self.env["product.supplierinfo"].with_context(
                     active_test=False).search([("product_tmpl_id", "=", tmpl.id)]):
