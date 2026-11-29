@@ -74,6 +74,18 @@ TRACK_SIZE_FAMILIES = (
      '2" Vertical Track', '3" Vertical Track'),
 )
 
+# THE RAW STOCK TOO (owner, 2026-11-28, asked after the prepared tracks:
+# "RAW 2"+3" juntos"): one "Horizontal Track RAW" and one "Vertical Track
+# RAW", Track Size -> Stock Length -> Colour (-> Line CHI/ATL where an ATL
+# piece exists). (kind, the survivor's new name)
+RAW_SIZE_FAMILIES = (
+    ("horizontal", "Horizontal Track RAW"),
+    ("vertical", "Vertical Track RAW"),
+)
+RAW_LENGTH = "spring_engineering.attribute_raw_track_length"
+RAW_COLOUR = "spring_engineering.attribute_finish_colour"
+RAW_LINE = "spring_engineering.attribute_hardware_line"
+
 # What has to agree between the two products before either is touched. A
 # different tax, unit or product type would change what a customer is
 # charged or how the stock is counted - the same refusals the catalogue
@@ -130,6 +142,9 @@ class ProductTemplate(models.Model):
         reports = [
             self._aa_merge_one_track_size(family, dry_run=dry_run)
             for family in TRACK_SIZE_FAMILIES
+        ] + [
+            self._aa_merge_one_raw_size(family, dry_run=dry_run)
+            for family in RAW_SIZE_FAMILIES
         ]
         _logger.info(
             "AA track size merge (%s):\n%s",
@@ -148,6 +163,14 @@ class ProductTemplate(models.Model):
             ("name", "=", name),
             ("attribute_line_ids.attribute_id", "=", attribute.id),
         ], limit=1)
+
+    @api.model
+    def _aa_raw_size_merged_kinds(self):
+        """{"horizontal", "vertical"} - the RAW types already folded by size."""
+        return {
+            kind for kind, survivor in RAW_SIZE_FAMILIES
+            if self._aa_track_size_survivor(survivor)
+        }
 
     @api.model
     def _aa_track_size_merged_kinds(self):
@@ -586,3 +609,299 @@ class ProductTemplate(models.Model):
         report["notes"].append(
             "%d BoM line(s) moved to one bill for both sizes; %d open job(s)"
             " follow" % (len(lines), len(productions)))
+
+
+class ProductTemplateRaw(models.Model):
+    """THE RAW FOLD: forty-odd one-piece products into two.
+
+    Same principle as the prepared tracks - EVERY PRODUCT KEEPS ITS ID - so
+    the RAW reserved by an open Track Prep job, its stock, its cost, its AA
+    part number, its min/max rule and the settings that name it all stay put.
+    Each RAW piece is today a template of its own with ONE variant and no
+    choices; that variant is handed to the survivor and given its choices,
+    read off its own name by `_aa_raw_track_facts` (the tested reader).
+
+    WHAT LIVED ON THE OLD TEMPLATE GOES TO THE VARIANT: the 2x2 angle an ATL
+    horizontal needs (`aa_variant_prep_*`, which `_aa_prep_part` reads first),
+    the vendor prices (given the variant they price), and the picture.
+    CHI/ATL becomes the Line choice, which `_aa_line` reads first and
+    `_aa_line_twin` pairs variant to variant - the 2026-11-27 design.
+
+    NO HOLES ARE BUILT. Odoo would create a variant for every combination
+    nobody stocks (a Black ATL, a 2" 10'6"), and each would take an AA part
+    number. They are simply never created: for an `always` attribute a
+    combination with no variant is one Odoo already treats as impossible.
+    """
+
+    _inherit = "product.template"
+
+    @api.model
+    def _aa_raw_pieces(self, kind):
+        """{template: (variant, facts)} - the active one-piece RAW products."""
+        found = {}
+        for template in self.with_context(lang="en_US").search(
+                [("name", "ilike", "Track RAW")]):
+            variants = template.product_variant_ids
+            if len(variants) != 1:
+                continue
+            facts = variants._aa_raw_track_facts()
+            if facts and facts["kind"] == kind:
+                found[template] = (variants, facts)
+        return found
+
+    @api.model
+    def _aa_merge_one_raw_size(self, family, dry_run=True):
+        kind, survivor_name = family
+        report = {
+            "survivor": "%s (2\" + 3\")" % survivor_name,
+            "state": "skipped", "products": 0, "variants": 0,
+            "problems": [], "notes": [],
+        }
+        merged = self._aa_track_size_survivor(survivor_name)
+        if merged:
+            report["state"] = "already merged"
+            report["variants"] = len(merged.product_variant_ids)
+            return report
+
+        pieces = self._aa_raw_pieces(kind)
+        report["products"] = len(pieces)
+        self._aa_raw_size_check(pieces, survivor_name, report)
+        if report["problems"]:
+            return report
+
+        try:
+            with self.env.cr.savepoint():
+                self._aa_raw_size_do(pieces, survivor_name, report)
+                if report["problems"] or dry_run:
+                    raise _SizeRolledBack()
+        except _SizeRolledBack:
+            report["state"] = "skipped" if report["problems"] else "rehearsed"
+        except Exception as exc:  # noqa: BLE001 - same contract as the merge
+            report["state"] = "skipped"
+            report["problems"].append("merge failed, rolled back: %s" % exc)
+            _logger.exception("RAW size merge failed for %s", survivor_name)
+        else:
+            report["state"] = "merged"
+        return report
+
+    @api.model
+    def _aa_raw_size_check(self, pieces, survivor_name, report):
+        if not pieces:
+            report["problems"].append("no one-piece RAW products of this type")
+            return
+        sizes = {facts["size"] for _v, facts in pieces.values()}
+        if sizes != {"2", "3"}:
+            report["problems"].append(
+                "expected 2\" and 3\" pieces, found %s" % sorted(sizes))
+        if not self.env.ref(SIZE_ATTRIBUTE, raise_if_not_found=False):
+            report["problems"].append("the Track Size attribute is missing")
+        templates = list(pieces)
+        first = templates[0]
+        for tmpl in templates[1:]:
+            for fname in MUST_AGREE:
+                if fname in tmpl._fields and tmpl[fname] != first[fname]:
+                    report["problems"].append(
+                        "%r and %r disagree on %s" % (
+                            first.name, tmpl.name, tmpl._fields[fname].string))
+        lines = {tuple(sorted((l.attribute_id.id, tuple(sorted(l.value_ids.ids)))
+                              for l in t.attribute_line_ids)) for t in templates}
+        if len(lines) > 1:
+            report["problems"].append(
+                "the pieces do not all carry the same options")
+        for tmpl, (variant, _facts) in pieces.items():
+            if variant.product_template_attribute_value_ids:
+                report["problems"].append(
+                    "%r already has choices on it" % tmpl.name)
+        keys = {}
+        for tmpl, (_v, f) in pieces.items():
+            key = (f["size"], f["inches"], f["colour"], f["line"])
+            if key in keys:
+                report["problems"].append(
+                    "%r and %r are the same piece" % (keys[key], tmpl.name))
+            keys[key] = tmpl.name
+        if self.with_context(active_test=False).search_count(
+                [("name", "=", survivor_name)]):
+            report["problems"].append(
+                "a product called %r already exists" % survivor_name)
+        Bom = self.env.get("mrp.bom")
+        if Bom is not None and Bom.with_context(active_test=False).search_count(
+                [("product_tmpl_id", "in", [t.id for t in templates])]):
+            report["problems"].append("a RAW piece has a bill of materials")
+
+    @api.model
+    def _aa_raw_value(self, xmlid, name, sequence=10):
+        attribute = self.env.ref(xmlid)
+        Value = self.env["product.attribute.value"]
+        value = Value.search([("attribute_id", "=", attribute.id),
+                              ("name", "=", name)], limit=1)
+        return value or Value.create({"attribute_id": attribute.id,
+                                      "name": name, "sequence": sequence})
+
+    @api.model
+    def _aa_raw_size_do(self, pieces, survivor_name, report):
+        from .raw_track_families import raw_length_value
+
+        Product = self.env["product.product"].with_context(active_test=False)
+        rounding = self.env.company.currency_id.rounding
+        templates = list(pieces)
+        variants = Product.browse([v.id for v, _f in pieces.values()])
+        facts_of = {v.id: f for v, f in pieces.values()}
+
+        def sold(p):
+            return sum(p.stock_quant_ids.mapped("reserved_quantity")) \
+                if "stock_quant_ids" in p._fields else 0.0
+
+        before = {p.id: {"price": p.lst_price, "qty": p.qty_available,
+                         "reserved": sold(p), "cost": p.standard_price}
+                  for p in variants}
+
+        # THE BASE: the best-stocked 2" Black CHI piece, the merge's own rule.
+        def rank(t):
+            v, f = pieces[t]
+            return (f["size"] == "2", f["line"] == "chi", f["colour"] == "Black",
+                    v.qty_available, -t.id)
+        base = max(templates, key=rank)
+
+        # THE CHOICES, only the values these pieces actually use, in order.
+        with_line = any(f["line"] == "atl" for f in facts_of.values())
+        sizes = sorted({f["size"] for f in facts_of.values()})
+        inches = sorted({f["inches"] for f in facts_of.values()})
+        colours = [c for c in ("Black", "White", "Galvanized")
+                   if c in {f["colour"] for f in facts_of.values()}]
+        size_vals = {s: self.env.ref(SIZE_VALUES[s]) for s in sizes}
+        length_vals = {i: self._aa_raw_value(RAW_LENGTH, raw_length_value(i), n)
+                       for n, i in enumerate(inches)}
+        colour_vals = {c: self._aa_raw_value(RAW_COLOUR, c, n)
+                       for n, c in enumerate(colours)}
+        line_vals = {l: self._aa_raw_value(RAW_LINE, l.upper(), n)
+                     for n, l in enumerate(("chi", "atl"))} if with_line else {}
+
+        Line = self.env["product.template.attribute.line"].with_context(
+            create_product_product=False)
+        first = min(base.attribute_line_ids.mapped("sequence") or [10])
+        made = {}
+        for n, (xmlid, values) in enumerate((
+                (SIZE_ATTRIBUTE, size_vals), (RAW_LENGTH, length_vals),
+                (RAW_COLOUR, colour_vals), (RAW_LINE, line_vals))):
+            if not values:
+                continue
+            ptal = Line.create({
+                "product_tmpl_id": base.id,
+                "attribute_id": self.env.ref(xmlid).id,
+                "value_ids": [(6, 0, [v.id for v in values.values()])],
+                "sequence": first - 10 + n,
+            })
+            made[xmlid] = {v.product_attribute_value_id.id: v
+                           for v in ptal.product_template_value_ids}
+
+        # No-variant options the pieces already carry (Track Preparation on
+        # the verticals): the survivor's own record of the same value.
+        base_nv = {(v.attribute_id.id, v.product_attribute_value_id.id): v
+                   for v in self.env["product.template.attribute.value"]
+                   .with_context(active_test=False)
+                   .search([("product_tmpl_id", "=", base.id)])}
+
+        def swap(ptavs):
+            out = self.env["product.template.attribute.value"]
+            for ptav in ptavs:
+                out |= base_nv.get((ptav.attribute_id.id,
+                                    ptav.product_attribute_value_id.id), ptav)
+            return out
+
+        for tmpl in templates:
+            variant, f = pieces[tmpl]
+            chosen = [made[SIZE_ATTRIBUTE][size_vals[f["size"]].id],
+                      made[RAW_LENGTH][length_vals[f["inches"]].id],
+                      made[RAW_COLOUR][colour_vals[f["colour"]].id]]
+            if with_line:
+                chosen.append(made[RAW_LINE][line_vals[f["line"]].id])
+            values = {"product_template_attribute_value_ids":
+                      [(6, 0, [c.id for c in chosen])]}
+            if tmpl != base:
+                values["product_tmpl_id"] = base.id
+            if "aa_variant_prep_part_id" in variant._fields \
+                    and tmpl.aa_prep_part_id and not variant.aa_variant_prep_part_id:
+                values.update({
+                    "aa_variant_prep_part_id": tmpl.aa_prep_part_id.id,
+                    "aa_variant_prep_part_qty": tmpl.aa_prep_part_qty or 1.0,
+                    "aa_variant_prep_note": tmpl.aa_prep_note or False,
+                })
+            if tmpl.image_1920 and not variant.image_variant_1920:
+                values["image_variant_1920"] = tmpl.image_1920
+            variant.write(values)
+
+            for seller in self.env["product.supplierinfo"].with_context(
+                    active_test=False).search([("product_tmpl_id", "=", tmpl.id)]):
+                seller.write({"product_tmpl_id": base.id,
+                              "product_id": seller.product_id.id or variant.id})
+
+        for model in ("stock.move", "mrp.production"):
+            Model = self.env.get(model)
+            if Model is None or "never_product_template_attribute_value_ids" \
+                    not in Model._fields:
+                continue
+            for record in Model.search([
+                    ("never_product_template_attribute_value_ids.product_tmpl_id",
+                     "in", [t.id for t in templates if t != base])]):
+                record.with_context(skip_compute_move_raw_ids=True).write({
+                    "never_product_template_attribute_value_ids": [(6, 0, swap(
+                        record.never_product_template_attribute_value_ids).ids)]})
+
+        # The template's own CHI/ATL fields described ONE piece; the survivor
+        # holds them all, and the Line choice now says which is which.
+        clear = {}
+        for fname in ("aa_hw_line", "aa_line_twin_id", "aa_prep_part_id",
+                      "aa_prep_note"):
+            if fname in base._fields and base[fname]:
+                clear[fname] = False
+        if clear:
+            base.write(clear)
+        base.name = survivor_name
+
+        Suggestion = self.env.get("aa.addon.suggestion")
+        others = [t for t in templates if t != base]
+        if Suggestion is not None:
+            Suggestion.search(["|", ("addon_tmpl_id", "in", [t.id for t in others]),
+                               ("product_tmpl_id", "in", [t.id for t in others])]).unlink()
+        for tmpl in others:
+            tmpl.write({"active": False, "aa_line_twin_id": False}
+                       if "aa_line_twin_id" in tmpl._fields else {"active": False})
+
+        # Prices: nothing may move. All RAW is priced alike today, so this is
+        # normally nought everywhere.
+        self.env.flush_all()
+        self.env.invalidate_all()
+        adjusted = 0
+        for p in Product.browse(list(before)):
+            rest = round(before[p.id]["price"] - p.lst_price, 2)
+            if float_compare(rest, 0.0, precision_rounding=rounding):
+                p.aa_price_adjust = rest
+                adjusted += 1
+
+        self.env.flush_all()
+        self.env.invalidate_all()
+        base = self.browse(base.id)
+        for p in Product.browse(list(before)):
+            if p.product_tmpl_id != base:
+                report["problems"].append("%s did not move" % p.display_name)
+            facts = p._aa_raw_track_facts()
+            was = facts_of[p.id]
+            if not facts or any(facts[k] != was[k] for k in
+                                ("kind", "size", "inches", "colour", "line")):
+                report["problems"].append(
+                    "%s now reads as %s, was %s" % (p.display_name, facts, was))
+            now = {"price": p.lst_price, "qty": p.qty_available,
+                   "reserved": sold(p), "cost": p.standard_price}
+            for key in now:
+                if float_compare(before[p.id][key], now[key], precision_digits=2):
+                    report["problems"].append("%s: %s was %s, now %s" % (
+                        p.display_name, key, before[p.id][key], now[key]))
+
+        report["variants"] = len(base.product_variant_ids)
+        report["notes"].append(
+            "%d RAW pieces are now %r, ids kept%s" % (
+                len(variants), survivor_name,
+                "; %d price adjustment(s)" % adjusted if adjusted else ""))
+        if with_line:
+            report["notes"].append("CHI/ATL is the Line choice; the 2x2 angle"
+                                   " note moved onto each ATL piece")

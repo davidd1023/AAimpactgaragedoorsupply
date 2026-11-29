@@ -52,6 +52,9 @@ class ProductTemplate(models.Model):
         ).search([("name", "ilike", "Track RAW")])
 
         found = {}
+        # FOLDED BY SIZE ALREADY (owner, 2026-11-28): one RAW product per type
+        # holds both sizes now, so nothing of that type is offered again.
+        folded = self._aa_raw_size_merged_kinds()
 
         for template in templates:
             # ACTIVE ONLY. An archived RAW product is either one this merge
@@ -68,6 +71,9 @@ class ProductTemplate(models.Model):
 
             facts = variants._aa_raw_track_facts()
             if not facts:
+                continue
+
+            if facts["kind"] in folded:
                 continue
 
             key = (facts["size"], facts["kind"])

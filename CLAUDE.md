@@ -6459,3 +6459,16 @@ products would be offered for merging again.
 
 Run from **Inventory > Configuration > Catalogue Merge > "Merge 2" + 3"
 tracks"** - its own button, so it never merges another family with it.
+
+**AND THEN THE RAW TOO** (owner, same night, seeing the RAW still split:
+"RAW 2"+3" juntos"): **Horizontal Track RAW** and **Vertical Track RAW**,
+Track Size -> Stock Length -> Colour (-> Line CHI/ATL on the horizontal).
+Same rule, same button: each one-piece RAW product's variant is MOVED onto
+the survivor with its ids kept, its choices read off its own name by
+`_aa_raw_track_facts` (which now also reads a Track Size value). The old
+template's 2x2-angle prep goes to `aa_variant_prep_*`, vendor prices get the
+variant, the picture becomes the variant's. **No hole variants are built**
+(a Black ATL, a 2" 10'6"): they would each take an AA part number, and an
+`always` combination with no variant is already impossible to Odoo. Every
+non-ATL horizontal now carries Line = CHI, the 2026-11-27 design.
+`raw_track_families.py` skips a type once folded.

@@ -234,3 +234,88 @@ class TestTrackSizeMerge(TransactionCase):
         report = self._merge()
         self.assertEqual(report["state"], "skipped")
         self.assertTrue(self.three.active)
+
+
+@tagged("post_install", "-at_install")
+class TestRawTrackSizeMerge(TransactionCase):
+    """RAW 2" and 3" into one product per type (owner, 2026-11-28)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.stock = env.ref("stock.stock_location_stock")
+        env["product.template"].search([("name", "ilike", "Track RAW")]).write(
+            {"active": False})
+        cls.angle = env["product.product"].create({
+            "name": "2x2 Angle ATL (11'6\")", "type": "consu"})
+        cls.pieces = {}
+        for name, cost in (
+                ('2" Horizontal Track RAW - 9\'6" Black', 20.0),
+                ('2" Horizontal Track RAW - 11\'6" Galvanized', 22.0),
+                ('2" Horizontal Track RAW - 11\'6" Galvanized ATL', 21.0),
+                ('3" Horizontal Track RAW - 9\'6" Black', 30.0),
+                ('3" Horizontal Track RAW - 11\'6" White', 33.0)):
+            tmpl = env["product.template"].create({
+                "name": name, "type": "consu", "is_storable": True,
+                "list_price": 1.0, "sale_ok": False})
+            tmpl.product_variant_id.standard_price = cost
+            cls.pieces[name] = tmpl
+        atl = cls.pieces['2" Horizontal Track RAW - 11\'6" Galvanized ATL']
+        if "aa_prep_part_id" in atl._fields:
+            atl.write({"aa_prep_part_id": cls.angle.id, "aa_prep_part_qty": 1,
+                       "aa_prep_note": "bolt the 2x2 angle on",
+                       "aa_hw_line": "atl"})
+
+    def _merge(self, dry_run=False):
+        reports = self.env["product.template"]._aa_merge_track_sizes(
+            dry_run=dry_run)
+        return {r["survivor"]: r for r in reports}[
+            'Horizontal Track RAW (2" + 3")']
+
+    def test_rehearsal_changes_nothing(self):
+        report = self._merge(dry_run=True)
+        self.assertEqual(report["state"], "rehearsed", report["problems"])
+        self.assertTrue(all(t.active for t in self.pieces.values()))
+
+    def test_one_product_ids_and_facts_kept(self):
+        variants = {n: t.product_variant_id for n, t in self.pieces.items()}
+        facts = {n: v._aa_raw_track_facts() for n, v in variants.items()}
+        costs = {n: v.standard_price for n, v in variants.items()}
+        black3 = variants['3" Horizontal Track RAW - 9\'6" Black']
+        self.env["stock.quant"].with_context(inventory_mode=True).create({
+            "product_id": black3.id, "location_id": self.stock.id,
+            "inventory_quantity": 7}).action_apply_inventory()
+
+        report = self._merge()
+        self.assertEqual(report["state"], "merged", report["problems"])
+
+        survivor = self.env["product.template"].search(
+            [("name", "=", "Horizontal Track RAW")])
+        self.assertEqual(len(survivor), 1)
+        # Five pieces, five variants: no hole was built.
+        self.assertEqual(
+            set(survivor.with_context(active_test=False).product_variant_ids.ids),
+            {v.id for v in variants.values()})
+        for name, variant in variants.items():
+            self.assertEqual(variant.product_tmpl_id, survivor)
+            self.assertEqual(variant._aa_raw_track_facts(), facts[name], name)
+            self.assertAlmostEqual(variant.standard_price, costs[name])
+            self.assertAlmostEqual(variant.lst_price, 1.0)
+        self.assertEqual(black3.qty_available, 7)
+        self.assertEqual(len(self.env["product.template"].search(
+            [("name", "ilike", "Track RAW")])), 1)
+
+        atl = variants['2" Horizontal Track RAW - 11\'6" Galvanized ATL']
+        if "aa_variant_prep_part_id" in atl._fields:
+            self.assertEqual(atl._aa_prep_part()[0], self.angle)
+            self.assertEqual(atl._aa_line(), "atl")
+            chi = variants['2" Horizontal Track RAW - 11\'6" Galvanized']
+            self.assertEqual(atl._aa_line_twin(), chi)
+            self.assertFalse(chi._aa_prep_part()[0])
+
+    def test_twice_is_once(self):
+        self._merge()
+        self.assertEqual(self._merge()["state"], "already merged")
+        self.assertFalse([f for f in self.env["product.template"]
+                          ._aa_raw_track_families() if "Horizontal" in f["survivor"]])

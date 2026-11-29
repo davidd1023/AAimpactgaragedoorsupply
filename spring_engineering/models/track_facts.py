@@ -153,7 +153,10 @@ class ProductProduct(models.Model):
         if not (horizontal or vertical):
             return None
 
-        size = _SIZE.search(text)
+        # The size may be a Track Size choice (owner, 2026-11-28: RAW 2" and
+        # 3" folded into one product per type) - the same rule as above.
+        size = self._aa_chosen_track_size() or (
+            _SIZE.search(text) and _SIZE.search(text).group(1))
         colour = _COLOUR.search(text)
         # FEET AND INCHES, the way the stock is bought: 9'6", 13'4", 15'.
         length = _RAW_LENGTH.search(text)
@@ -163,7 +166,7 @@ class ProductProduct(models.Model):
 
         return {
             "kind": "vertical" if vertical else "horizontal",
-            "size": size.group(1),
+            "size": size,
             "inches": int(length.group(1)) * 12 + int(length.group(2) or 0),
             "colour": "Galvanized" if colour.group(1).lower().startswith("galvani")
             else colour.group(1).title(),
