@@ -6409,7 +6409,11 @@ touched - the dialog warns when the radius changes and the order has springs.
 THE COLOUR is the door's current tracks' (`_door_colour`), else the kit's
 Finish Color with Mill Finish = Galvanized - NOT `_aa_door_rows`' colour, which
 only knows Black/White and re-picked a Galvanized door's tracks in White on
-staging (S00195). Admin + confirmed order, any customer (like Change springs). Refused once a
+staging (S00195). THE KIT'S TRACK ROLLERS (2"/3", a kit attribute and box
+components) are NOT swapped - the dialog warns (`_roller_mismatch`); asked the
+owner whether to swap them. Proved on staging S00195 door 1, 3" 15R -> 2" 15R:
+door 1's MO cancelled, door 2's identical-product MO kept, new 2" MO and custom
+track job raised, INV/2026/00008 redone. Admin + confirmed order, any customer (like Change springs). Refused once a
 Track Prep job of that door is started/done or a track delivered.
 
 A track line knows its door from "Tracks for Door N" in its name; with one

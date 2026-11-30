@@ -37,6 +37,9 @@
                     Price: <t t-esc="money(ui.preview.old_total)"/> -> <b t-esc="money(ui.preview.new_total)"/>
                     <span class="text-muted small"> (tracks, before tax)</span>
                 </div>
+                <div t-if="ui.preview.rollers" class="small text-warning fw-bold mt-1">
+                    The kit carries <t t-esc="ui.preview.rollers"/> - the rollers in the box are not changed.
+                </div>
                 <div t-if="ui.preview.radius_changed and ui.preview.has_springs" class="small text-warning fw-bold mt-1">
                     The radius changes: check the springs with Change springs - the turns depend on it.
                 </div>

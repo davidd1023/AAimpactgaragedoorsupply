@@ -207,6 +207,7 @@ class SaleOrder(models.Model):
             'notes': notes,
             'radius_changed': _radius(kit.aa_track_type) != _radius(track_type),
             'has_springs': bool(self._aa_spring_lines()),
+            'rollers': _roller_mismatch(kit, track_type),
         }
 
     def aa_change_tracks(self, kit_line_id, track_type):
@@ -287,6 +288,18 @@ def _door_colour(kit, tracks):
     if 'Galvani' in finish or 'Mill' in finish:
         return 'Galvanized'
     return 'White'
+
+
+def _roller_mismatch(kit, track_type):
+    """The kit's Track Rollers value when it is not the new track's size
+    (a 3" Track Rollers kit on 2" track), else ''. Not changed here: the
+    rollers are inside the kit's box, so the dialog only says so."""
+    rollers = kit.product_id.product_template_attribute_value_ids.filtered(
+        lambda v: 'roller' in (v.attribute_id.name or '').lower())[:1].name or ''
+    size = (track_type or '')[:1]
+    if rollers and size and not rollers.startswith(f'{size}"'):
+        return rollers
+    return ''
 
 
 def _num(value):
