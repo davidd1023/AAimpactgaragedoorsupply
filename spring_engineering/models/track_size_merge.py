@@ -329,7 +329,8 @@ class ProductTemplate(models.Model):
     # ------------------------------------------------------------------
 
     @api.model
-    def _aa_track_size_do(self, base, other, survivor_name, report):
+    def _aa_track_size_do(self, base, other, survivor_name, report,
+                          rebuild_check=True):
         Product = self.env["product.product"].with_context(active_test=False)
         rounding = self.env.company.currency_id.rounding
 
@@ -517,9 +518,12 @@ class ProductTemplate(models.Model):
 
         # 10. ODOO'S OWN VARIANT CHECK, which must find nothing to do now:
         # every combination it expects exists and every product it holds
-        # is one of them.
+        # is one of them. NOT for RAW (`rebuild_check=False`): a RAW family
+        # is not square - no 2" 10'6", no Black ATL - and those holes are
+        # deliberate, exactly as the one-piece RAW fold leaves them.
         count = len(base.with_context(active_test=False).product_variant_ids)
-        base._create_variant_ids()
+        if rebuild_check:
+            base._create_variant_ids()
         self.env.invalidate_all()
         base = base.browse(base.id)
         after_ids = set(base.with_context(active_test=False).product_variant_ids.ids)
@@ -665,6 +669,19 @@ class ProductTemplateRaw(models.Model):
                 active_test=True).product_variant_ids)
             return report
 
+        # ALREADY ONE PRODUCT PER SIZE (Prod, 2026-11-30): the per-size RAW
+        # families of raw_track_families.py were merged by the Catalogue
+        # Merge before this button was pressed, so there are no one-piece
+        # products left - there are '2" Horizontal Track RAW' and
+        # '3" Horizontal Track RAW', each with its own variants. Fold those
+        # the way the prepared tracks are folded, ids kept.
+        two_name = '2" %s' % survivor_name
+        three_name = '3" %s' % survivor_name
+        Tmpl = self.with_context(lang="en_US")
+        if Tmpl.search_count([("name", "in", (two_name, three_name))]):
+            return self._aa_merge_raw_size_templates(
+                survivor_name, two_name, three_name, report, dry_run)
+
         pieces = self._aa_raw_pieces(kind)
         report["products"] = len(pieces)
         self._aa_raw_size_check(pieces, survivor_name, report)
@@ -674,6 +691,97 @@ class ProductTemplateRaw(models.Model):
         try:
             with self.env.cr.savepoint():
                 self._aa_raw_size_do(pieces, survivor_name, report)
+                if report["problems"] or dry_run:
+                    raise _SizeRolledBack()
+        except _SizeRolledBack:
+            report["state"] = "skipped" if report["problems"] else "rehearsed"
+        except Exception as exc:  # noqa: BLE001 - same contract as the merge
+            report["state"] = "skipped"
+            report["problems"].append("merge failed, rolled back: %s" % exc)
+            _logger.exception("RAW size merge failed for %s", survivor_name)
+        else:
+            report["state"] = "merged"
+        return report
+
+    @api.model
+    def _aa_merge_raw_size_templates(self, survivor_name, two_name, three_name,
+                                     report, dry_run=True):
+        """Fold '2" X RAW' and '3" X RAW' - each already a product with
+        variants - into one 'X RAW' with a Track Size choice.
+
+        The prepared-track fold does the moving (`_aa_track_size_do`). Two
+        things differ for RAW: the 3" has lengths the 2" never had (10'6",
+        17'6", 15'4"), so those values are first ADDED to the 2"'s choices
+        without building any product; and the family is not square, so
+        Odoo's own variant rebuild is not run - the holes stay holes, as in
+        the one-piece RAW fold.
+        """
+        report["products"] = 2
+        base, other = self._aa_track_size_pair(two_name, three_name, report)
+        if report["problems"]:
+            return report
+
+        attribute = self.env.ref(SIZE_ATTRIBUTE, raise_if_not_found=False)
+        if not attribute:
+            report["problems"].append("the Track Size attribute is missing")
+            return report
+        for tmpl in (base, other):
+            if attribute in tmpl.attribute_line_ids.attribute_id:
+                report["problems"].append(
+                    "%r already has a Track Size" % tmpl.name)
+        for fname in MUST_AGREE:
+            if fname in base._fields and base[fname] != other[fname]:
+                report["problems"].append(
+                    "the two products disagree on %s" % base._fields[fname].string)
+        if set(base.attribute_line_ids.attribute_id.ids) != set(
+                other.attribute_line_ids.attribute_id.ids):
+            report["problems"].append(
+                "the two products do not offer the same choices")
+        if self.with_context(active_test=False).search_count([
+                ("name", "=", survivor_name),
+                ("id", "not in", (base | other).ids)]):
+            report["problems"].append(
+                "a product called %r already exists" % survivor_name)
+        Bom = self.env.get("mrp.bom")
+        if Bom is not None and Bom.with_context(active_test=False).search_count(
+                [("product_tmpl_id", "in", (base | other).ids)]):
+            report["problems"].append("a RAW piece has a bill of materials")
+        if report["problems"]:
+            return report
+
+        Product = self.env["product.product"].with_context(active_test=False)
+        facts_before = {p.id: p._aa_raw_track_facts()
+                        for p in (base | other).product_variant_ids}
+
+        try:
+            with self.env.cr.savepoint():
+                for oline in other.attribute_line_ids:
+                    bline = base.attribute_line_ids.filtered(
+                        lambda l, a=oline.attribute_id: l.attribute_id == a)
+                    missing = oline.value_ids - bline.value_ids
+                    if missing:
+                        bline.with_context(create_product_product=False).write(
+                            {"value_ids": [(4, v.id) for v in missing]})
+                        report["notes"].append(
+                            "%s: %s added to the choices (no product made)"
+                            % (oline.attribute_id.name,
+                               ", ".join(missing.mapped("name"))))
+
+                self._aa_track_size_do(base, other, survivor_name, report,
+                                       rebuild_check=False)
+
+                self.env.flush_all()
+                self.env.invalidate_all()
+                for pid, was in facts_before.items():
+                    product = Product.browse(pid)
+                    now = product._aa_raw_track_facts()
+                    if not was or not now or any(
+                            now.get(k) != was.get(k) for k in
+                            ("kind", "size", "inches", "colour", "line")):
+                        report["problems"].append(
+                            "%s now reads as %s, was %s"
+                            % (product.display_name, now, was))
+
                 if report["problems"] or dry_run:
                     raise _SizeRolledBack()
         except _SizeRolledBack:
