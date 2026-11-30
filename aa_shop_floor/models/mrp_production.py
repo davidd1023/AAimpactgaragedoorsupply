@@ -15,8 +15,6 @@ FILLER_ID = 5.25
 # its length and finish as variant values. The anchored patterns that used to
 # live here could only read the first, and a track whose facts cannot be read
 # gets no bench card at all.
-# The raw stock they are cut from: 3" Horizontal Track RAW - 9'6" White
-RAW_LENGTH = re.compile(r"RAW\s*-\s*(\d+)'\s*(?:(\d+)\")?")
 
 STOCK_SPRING_CODE = re.compile(r"^SPR-(\d{3,4})-(\d+(?:\.\d+)?)-([LR])$")
 
@@ -130,33 +128,27 @@ class MrpProduction(models.Model):
         rh = (spec.get("rh") or 0) * qty
         rows = []
 
-        if len(items) > 1:
-            rows.append(("Assembly", "%s (%s)" % (
-                assembly, " inside ".join(id_label(i["id"]) for i in reversed(items)))))
-            for item in items:
-                rows.append((item.get("role") or "Spring", '%s wire · %s I.D. · %s long' % (
-                    wire_label(item["wire"]), id_label(item["id"]), inches_label(item["length"]))))
-        else:
-            item = items[0]
-            rows.append(("Assembly", assembly))
-            rows.append(("Wire", wire_label(item["wire"])))
-            rows.append(("I.D.", id_label(item["id"])))
-            rows.append(("Length", inches_label(item["length"])))
-
+        # SIMPLE, IN THE OWNER'S ORDER (2026-11-27): how many LH and RH, the
+        # I.D., the wire size and the cut length - then, below, where to take
+        # each piece from. Door weight/cycles and "Single" are gone.
         rows.append(("LH", qty_label(lh)))
         rows.append(("RH", qty_label(rh)))
         if len(items) > 1:
-            rows.append(("Note", "Each LH / RH is a full set (outer + inner), both the same hand"))
+            rows.append(("Duplex", "Each LH / RH = outer + inner, same hand"))
+            for item in items:
+                role = item.get("role") or "Spring"
+                rows.append(("%s I.D." % role, id_label(item["id"])))
+                rows.append(("%s wire" % role, wire_label(item["wire"])))
+                rows.append(("%s cut" % role, inches_label(item["length"])))
+        else:
+            item = items[0]
+            rows.append(("I.D.", id_label(item["id"])))
+            rows.append(("Wire", wire_label(item["wire"])))
+            rows.append(("Cut", inches_label(item["length"])))
 
         filler = [i for i in items if round(float(i["id"]), 4) == FILLER_ID]
         if filler:
-            rows.append(("Filler", "Plastic filler in each 5 1/4\" spring, cut to %s" % (
-                inches_label(filler[0]["length"]))))
-
-        door = spec.get("door") or {}
-        if door.get("weight"):
-            rows.append(("Door", "%s lb · %s · %s cycles" % (
-                door["weight"], door.get("height") or "", "{:,}".format(int(door.get("cycles") or 0)))))
+            rows.append(("Filler", "Cut to %s" % inches_label(filler[0]["length"])))
         return rows
 
     def _aa_stock_spring_rows(self):
@@ -228,9 +220,15 @@ class MrpProduction(models.Model):
             rows = [("Track", '%s" Vertical · %s' % (size, colour)),
                     ("Door height", "%s'" % facts["door"])]
 
-        raw = self.move_raw_ids.filtered(lambda m: "RAW" in (m.product_id.name or ""))[:1]
-        hit = raw and RAW_LENGTH.search(raw.product_id.name or "")
-        raw_inches = (int(hit.group(1)) * 12 + int(hit.group(2) or 0)) if hit else 0
+        # THE RAW PIECE'S LENGTH, off the variant (owner, 2026-11-27: the RAW
+        # tracks are one product per size and type now, so "9'6"" is a value,
+        # not part of the name the old pattern read).
+        raw_inches = 0
+        for move in self.move_raw_ids:
+            raw_facts = move.product_id._aa_raw_track_facts()
+            if raw_facts:
+                raw_inches = raw_facts["inches"]
+                break
         if not raw_inches or raw_inches > length:
             rows.append(("Cut to", "%s (LH + RH)" % inches_label(length)))
         else:
@@ -245,9 +243,12 @@ class MrpProduction(models.Model):
                     rows.append(("Hardware line", {"chi": "CHI", "atl": "ATL"}.get(*lines, *lines)))
                 # THE ATL HORIZONTAL COMES WITHOUT ITS 2x2 ANGLE (owner,
                 # 2026-11-25): the part says so, and the card repeats it.
-                for template in templates:
-                    if template.aa_prep_note:
-                        rows.append(("Prep", template.aa_prep_note))
+                # PER PIECE: an ATL RAW length carries its own note now.
+                for note in dict.fromkeys(
+                        p._aa_prep_note() for p in self.move_raw_ids.product_id
+                        if hasattr(p, "_aa_prep_note")):
+                    if note:
+                        rows.append(("Prep", note))
             rows.append(("Parts", ""))
             for move in self.move_raw_ids:
                 part = move.product_id.with_context(display_default_code=False).display_name

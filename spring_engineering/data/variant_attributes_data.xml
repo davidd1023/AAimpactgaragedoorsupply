@@ -150,12 +150,62 @@
       <field name="sequence">36</field>
     </record>
 
+    <!-- THE RAW STOCK LENGTH (owner, 2026-11-27). RAW track is bought at
+         9'6", 11'6", 7'4"... and a prepared track is cut TO 96", 108"; one
+         list for both would offer lengths that do not exist on either. -->
+    <record id="attribute_raw_track_length" model="product.attribute">
+      <field name="name">Stock Length</field>
+      <field name="display_type">radio</field>
+      <field name="create_variant">always</field>
+      <field name="visibility">visible</field>
+      <field name="sequence">37</field>
+    </record>
+
+    <!-- THE HARDWARE LINE ON A RAW TRACK (owner, 2026-11-27): the ATL piece
+         is a choice on the same product ("Dentro del mismo producto"), not a
+         product of its own. hw_line.py reads this value before the
+         template's own Hardware Line. -->
+    <record id="attribute_hardware_line" model="product.attribute">
+      <field name="name">Line</field>
+      <field name="display_type">radio</field>
+      <field name="create_variant">always</field>
+      <field name="visibility">visible</field>
+      <field name="sequence">60</field>
+    </record>
+
     <record id="attribute_shaft_length" model="product.attribute">
       <field name="name">Length</field>
       <field name="display_type">radio</field>
       <field name="create_variant">always</field>
       <field name="visibility">hidden</field>
       <field name="sequence">35</field>
+    </record>
+
+    <!-- THE TRACK'S SIZE, 2" OR 3" (owner, 2026-11-28): "quiero los tracks
+         de 2" y 3" en un solo producto con las medidas y colores de variantes".
+         One Horizontal Track and one Vertical Track, the size chosen first on
+         the page. Its VALUES are defined here, unlike the other attributes,
+         because there are exactly two and every reader of a track's size
+         (track_facts.py, the flag angle in sale_order.py) looks for "2" or
+         "3" - a value spelled any other way would read as no size at all.
+         Shown in the shop's filter panel: somebody buying 3" track wants to
+         see 3" track. -->
+    <record id="attribute_track_size" model="product.attribute">
+      <field name="name">Track Size</field>
+      <field name="display_type">radio</field>
+      <field name="create_variant">always</field>
+      <field name="visibility">visible</field>
+      <field name="sequence">5</field>
+    </record>
+    <record id="attribute_value_track_size_2" model="product.attribute.value">
+      <field name="attribute_id" ref="attribute_track_size"/>
+      <field name="name">2"</field>
+      <field name="sequence">1</field>
+    </record>
+    <record id="attribute_value_track_size_3" model="product.attribute.value">
+      <field name="attribute_id" ref="attribute_track_size"/>
+      <field name="name">3"</field>
+      <field name="sequence">2</field>
     </record>
 
   </data>

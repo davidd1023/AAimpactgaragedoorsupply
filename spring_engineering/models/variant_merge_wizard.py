@@ -46,7 +46,26 @@ class VariantMergeRehearsal(models.TransientModel):
             else _("MERGED FOR REAL:")
         )
 
-        return "%s\n\n%s" % (heading, Template._aa_merge_report(reports))
+        sizes = Template._aa_merge_track_sizes(dry_run=True)
+
+        return "%s\n\n%s\n\n%s\n%s" % (
+            heading, Template._aa_merge_report(reports),
+            _("2\" + 3\" tracks (own button below, always a rehearsal here):"),
+            Template._aa_merge_report(sizes))
+
+    def action_merge_track_sizes(self):
+        """Fold 2" and 3" prepared tracks into one product per type - and
+        nothing else. Its own button so that merging the tracks can never
+        also merge some other family that happens to add up today."""
+        self.ensure_one()
+        Template = self.env["product.template"]
+        reports = Template._aa_merge_track_sizes(dry_run=False)
+        self.report = "%s\n\n%s" % (
+            _("2\" + 3\" TRACKS MERGED FOR REAL:"),
+            Template._aa_merge_report(reports))
+        self.done = True
+
+        return self._aa_reopen()
 
     def action_rehearse(self):
         """Look again, after something has been put right."""
