@@ -5,6 +5,7 @@ import { patch } from "@web/core/utils/patch";
 import { useService } from "@web/core/utils/hooks";
 import { MrpDisplay } from "@mrp_workorder/mrp_display/mrp_display";
 import { AaSpringEditDialog } from "./spring_edit";
+import { AaTrackEditDialog } from "./track_edit";
 
 // THE OVERVIEW AS A LIST (owner, 2026-10-21: "more than 60 orders" on the
 // Shop Floor). The cards stay - one button switches between them - but with
@@ -184,6 +185,8 @@ patch(MrpDisplay.prototype, {
             status,
             parts: board.parts || null,
             springsEdit: board.springs_edit || null,
+            tracksEdit: board.tracks_edit || null,
+            orderId: board.order_id || false,
         };
     },
 
@@ -365,6 +368,26 @@ patch(MrpDisplay.prototype, {
             onSaved: async (result) => {
                 this.aaPartsNotify.add(
                     _t("%(order)s: springs changed, %(old)s -> %(new)s. %(inv)s", {
+                        order,
+                        old: result.old_total.toFixed(2),
+                        new: result.new_total.toFixed(2),
+                        inv: result.invoice || "",
+                    }),
+                    { type: "success" });
+                await this.onClickRefresh();
+            },
+        });
+    },
+
+    // CHANGE A DOOR'S TRACKS BEFORE JORGE (owner, 2026-11-30, admins only).
+    aaEditTracks(item, order, orderId) {
+        this.aaPartsDialog.add(AaTrackEditDialog, {
+            item,
+            order,
+            orderId,
+            onSaved: async (result) => {
+                this.aaPartsNotify.add(
+                    _t("%(order)s: tracks changed, %(old)s -> %(new)s. %(inv)s", {
                         order,
                         old: result.old_total.toFixed(2),
                         new: result.new_total.toFixed(2),

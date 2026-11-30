@@ -159,6 +159,22 @@
                                             </div>
                                         </t>
                                     </div>
+                                    <!-- Admin: change a door's tracks before Jorge (owner, 2026-11-30). -->
+                                    <div t-if="aaRow.tracksEdit" class="d-flex flex-column gap-1 mb-2 o_aa_track_edit">
+                                        <t t-foreach="aaRow.tracksEdit" t-as="aaTrk" t-key="aaTrk_index">
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <span class="small text-muted">Tracks (admin):</span>
+                                                <span class="small"><t t-esc="aaTrk.door"/><t t-if="aaTrk.track_label"> · <t t-esc="aaTrk.track_label"/></t></span>
+                                                <button t-if="aaTrk.kit_line_id" type="button" class="btn btn-sm btn-outline-primary"
+                                                        t-att-disabled="aaTrk.locked ? true : false"
+                                                        t-att-title="aaTrk.locked"
+                                                        t-on-click.stop="() => this.aaEditTracks(aaTrk, aaRow.order, aaRow.orderId)">
+                                                    <i class="fa fa-pencil me-1"/>Change tracks
+                                                </button>
+                                                <span t-if="aaTrk.locked" class="small text-muted" t-esc="aaTrk.locked"/>
+                                            </div>
+                                        </t>
+                                    </div>
                                     <div class="o_aa_overview_jobs">
                                         <t t-foreach="aaRow.jobs" t-as="aaJob" t-key="aaJob.id">
                                             <div class="border rounded bg-view p-2" t-att-class="{'opacity-50': aaJob.status === 'done'}">

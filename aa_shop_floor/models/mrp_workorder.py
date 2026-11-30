@@ -298,6 +298,10 @@ class MrpProduction(models.Model):
                 "parts": order._aa_parts_board() if order and hasattr(order, "_aa_parts_board") else None,
                 # CHANGE A SPRING BEFORE IT IS WOUND (owner, 2026-11-25), admins only.
                 "springs_edit": order._aa_spring_edit_board() if order else None,
+                # CHANGE A DOOR'S TRACKS BEFORE JORGE (owner, 2026-11-30), admins only.
+                "tracks_edit": order._aa_track_edit_board()
+                if order and hasattr(order, "_aa_track_edit_board") else None,
+                "order_id": order.id if order else False,
                 "received": received,
                 "can_assign": can_assign,
                 "send_ids": [j["id"] for j in jobs if j["can_send"]],
