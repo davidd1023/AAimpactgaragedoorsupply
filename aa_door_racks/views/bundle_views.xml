@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <list create="0" decoration-muted="state == 'delivered'">
                 <field name="order_ref"/>
+                <field name="mark"/>
                 <field name="customer"/>
                 <field name="width_label" string="Width"/>
                 <field name="panels"/>
@@ -83,6 +84,7 @@
                             <field name="door_ids">
                                 <list editable="bottom">
                                     <field name="order_ref"/>
+                                    <field name="mark"/>
                                     <field name="customer"/>
                                     <field name="width"/>
                                     <field name="panels"/>

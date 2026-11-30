@@ -108,7 +108,25 @@
                             <b t-out="state.bundleSize === 1 ? 'Single bundle' : 'Double bundle'"/>
                             <button class="btn btn-link btn-sm p-0" t-on-click="() => this.chooseSize(0)">Change</button>
                         </div>
-                        <div t-if="!scanDone" class="o_rack_scan mt-1">
+                        <div t-if="state.choose" class="o_rack_marks mt-1">
+                            <div class="small mb-1">
+                                <b t-out="state.choose.ref"/> <span class="text-muted" t-out="state.choose.customer"/> - which mark is this door?
+                            </div>
+                            <t t-foreach="state.choose.marks" t-as="mk" t-key="mk.mark">
+                                <button class="btn btn-outline-primary w-100 mb-1 text-start o_rack_mark"
+                                        t-att-disabled="mk.in_bundle >= mk.qty"
+                                        t-on-click="() => this.pickMark(mk.mark)">
+                                    <b>Mark <t t-out="mk.mark"/></b> · <t t-out="markSize(mk)"/>
+                                    <div class="small text-muted">
+                                        <t t-out="mk.qty"/> door<t t-if="mk.qty != 1">s</t> on the order
+                                        <t t-if="mk.on_rack"> · <t t-out="mk.on_rack"/> already on the racks</t>
+                                        <t t-if="mk.in_bundle"> · <t t-out="mk.in_bundle"/> in this bundle</t>
+                                    </div>
+                                </button>
+                            </t>
+                            <button class="btn btn-link btn-sm p-0" t-on-click="cancelChoose">Cancel</button>
+                        </div>
+                        <div t-if="!scanDone and !state.choose" class="o_rack_scan mt-1">
                             <div class="small mb-1">
                                 <i class="fa fa-qrcode"/> Scan the big label of door <t t-out="state.doors.length + 1"/> of <t t-out="state.bundleSize"/>
                                 <t t-if="state.bundleSize > 1 and !state.doors.length"> (bottom door first)</t>
@@ -125,7 +143,7 @@
                             <div class="o_rack_door_input mt-2">
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
-                                        <b t-out="door.order_ref"/><t t-if="door.door_no"> · door <t t-out="door.door_no"/></t> <span class="text-muted" t-out="door.customer"/>
+                                        <b t-out="door.order_ref"/><t t-if="door.mark"> · Mark <t t-out="door.mark"/></t><t t-if="door.door_no"> · door <t t-out="door.door_no"/></t> <span class="text-muted" t-out="door.customer"/>
                                         <div class="small text-muted" t-if="door.order" t-out="door.order"/>
                                     </div>
                                     <button class="btn btn-link text-danger p-0" t-on-click="() => this.removeDoor(door_index)"><i class="fa fa-times"/></button>
@@ -205,7 +223,7 @@
                         <p t-if="!state.results.length" class="text-muted">Nothing on the racks for that.</p>
                         <t t-foreach="state.results" t-as="r" t-key="r.id">
                             <div class="o_rack_result" t-on-click="() => this.selectBundle(r.bundle)">
-                                <b t-out="r.order_ref"/> <span class="text-muted" t-out="r.customer"/>
+                                <b t-out="r.order_ref"/><t t-if="r.mark"> · Mark <t t-out="r.mark"/></t> <span class="text-muted" t-out="r.customer"/>
                                 <div class="o_rack_result_loc" t-out="r.location"/>
                                 <div class="small text-muted"><t t-out="r.width_label"/> · <t t-out="r.panels"/> panels · <t t-out="r.bundle_name"/></div>
                             </div>
@@ -220,7 +238,7 @@
                             <div class="small text-muted mb-2"><t t-out="feetLabel(selectedBundle.length)"/> long · <t t-out="selectedBundle.height"/>" tall</div>
                             <t t-foreach="selectedBundle.doors" t-as="d" t-key="d.id">
                                 <div class="o_rack_door">
-                                    <div><b t-out="d.order_ref"/> <span class="text-muted" t-out="d.customer"/></div>
+                                    <div><b t-out="d.order_ref"/><t t-if="d.mark"> · Mark <t t-out="d.mark"/></t> <span class="text-muted" t-out="d.customer"/></div>
                                     <div class="small"><t t-out="d.width_label"/> · <t t-out="d.panels"/> panels<t t-if="d.sale_order"> · <t t-out="d.sale_order"/></t></div>
                                     <div class="d-flex gap-2 mt-1">
                                         <button class="btn btn-sm btn-outline-danger" t-on-click="() => this.askRemove({door: d.id})">Remove</button>

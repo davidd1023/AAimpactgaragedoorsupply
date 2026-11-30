@@ -34,6 +34,11 @@ the racks themselves are in Door Racks > Rack Setup.
 
 - Receive Bundle: one line per door (AA order #, width, panels). Find a spot
   draws the best spot and the other options on the map; Save here stores it.
+- Typing an AA order # instead of scanning: when the order has more than one
+  mark (door lines of different sizes), the board asks which mark the door
+  is and uses that mark's size. Marks are the name typed on the Quick Order
+  line, or A, B, C... in the order the lines were entered. A scanned sticker
+  carries its door # and is never asked.
 - The search box lights up the bundle holding an order.
 - Click a bundle: its doors, Delivered per door, Label (4x6), and for an
   Inventory administrator Move and Take out (a door into its own bundle).
