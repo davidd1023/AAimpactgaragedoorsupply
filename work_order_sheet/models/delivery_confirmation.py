@@ -194,7 +194,50 @@ class StockPicking(models.Model):
             "uom": uom or "",
             "moves": records,
             "received": all(move.dispatch_received for move in records),
+            "specs": self._dispatch_specs(records[0]) if records else [],
         }
+
+    def _dispatch_is_motor(self, move):
+        """A motor (opener), by its eCommerce category or by its name."""
+        category, _source = self._work_order_category(move.product_id)
+        cat = (category.name or "").strip().lower() if category else ""
+        name = (move.product_id.display_name or "").lower()
+
+        return cat in ("motor", "motors", "openers", "opener") or (
+            "motor" in name or "opener" in name)
+
+    def _dispatch_specs(self, move):
+        """THE SPEC UNDER THE LINE (owner, 2026-11-30).
+
+        "4 Units - Custom Torsion Spring Assembly" told the customer nothing
+        about what was made. The springs now show the same specification the
+        work order sheet prints - assembly, then every spring with its wire,
+        inside diameter and length - and a motor shows the description it was
+        sold with, so both can be checked against what was handed over.
+        """
+        spring = self._work_order_spring(move)
+
+        if spring:
+            rows = ["%s: %s" % (label, value)
+                    for label, value in spring["parameters"]]
+            rows += ['%s: %s wire \u00b7 %s ID \u00b7 %s long' % (
+                sp["role"], sp["wire"], sp["inside_diameter"], sp["length"])
+                for sp in spring["springs"]]
+            return rows
+
+        if self._dispatch_is_motor(move):
+            line = self._work_order_order_line(move)
+            rows = [r.strip() for r in ((line.name or "") if line else "")
+                    .splitlines() if r.strip()]
+            product = (move.product_id.display_name or "").strip()
+
+            # The first row is usually the product's own name, already shown.
+            if rows and rows[0] == product:
+                rows = rows[1:]
+
+            return rows
+
+        return []
 
     def _dispatch_log_signature(self, confirmed, missing):
         """`confirmed` and `missing` are rows of _dispatch_items, not moves."""
@@ -263,10 +306,19 @@ class StockPicking(models.Model):
                         break
 
             category, _source = self._work_order_category(move.product_id)
-            groups.setdefault(self._work_order_page(kind, category), []).append(
-                item)
 
-        return [(page, groups[page]) for page in self.PAGES if groups.get(page)]
+            # MOTORS GET THEIR OWN CARD on the customer's list (owner,
+            # 2026-11-30), like the springs - the floor sheet still sweeps
+            # them into Hardware.
+            if kind != "spring" and self._dispatch_is_motor(move):
+                page = "Motors"
+            else:
+                page = self._work_order_page(kind, category)
+
+            groups.setdefault(page, []).append(item)
+
+        order = ("Tracks", "Springs", "Motors", "Cables", "Hardware")
+        return [(page, groups[page]) for page in order if groups.get(page)]
 
     def _dispatch_date(self, value):
         """A moment on the SHOP'S clock, named so nobody has to guess.
