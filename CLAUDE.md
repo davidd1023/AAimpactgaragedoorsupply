@@ -6472,3 +6472,11 @@ variant, the picture becomes the variant's. **No hole variants are built**
 `always` combination with no variant is already impossible to Odoo. Every
 non-ATL horizontal now carries Line = CHI, the 2026-11-27 design.
 `raw_track_families.py` skips a type once folded.
+
+**PRESS "MERGE 2" + 3" TRACKS" BEFORE "MERGE FOR REAL"** (Prod, 2026-11-30).
+The general button merged the RAW per size first (`2" Horizontal Track RAW`,
+`3" ...`, each with variants), leaving no one-piece RAW for the 2"+3" fold.
+`_aa_merge_raw_size_templates` now folds that shape too: the 3"-only lengths
+(10'6", 17'6", 15'4") are ADDED to the 2"'s choices without building
+products, then `_aa_track_size_do` moves the 3" variants with ids kept, with
+`rebuild_check=False` because a RAW family has deliberate holes.
