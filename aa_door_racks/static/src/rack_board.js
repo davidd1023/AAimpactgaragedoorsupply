@@ -241,6 +241,7 @@ export class RackBoard extends Component {
         if (res.choose) {
             // a typed order # with several marks: pick which door this is
             this.state.choose = { code, ref: res.ref, order: res.order, customer: res.customer, marks: res.choose };
+            this.state.lookupMsg = "";   // the buttons already ask the question
             return;
         }
         if (res.ok) {
