@@ -132,7 +132,7 @@ class SaleOrder(models.Model):
             raise UserError(_("The door's height is not on the order, so the tracks cannot be picked."))
         lift = row.get('lift_type') or 'standard'
         high = float(row.get('high_lift') or 0)
-        colour = row.get('color') or 'White'
+        colour = _door_colour(kit, self._aa_tracks_of(kit, number))
         door = {'height': height, 'width': float(row.get('width_in') or 0), 'lift': lift,
                 'high_lift': high, 'track_type': track_type, 'color': colour,
                 'tracks': True, 'cables': False, 'trims': ''}
@@ -173,6 +173,12 @@ class SaleOrder(models.Model):
                 })
                 notes = [n for n in notes if f'no prepared {size}" {kind}' not in n]
         return plan, [n for n in notes if n.startswith('Tracks')]
+
+    def _aa_tracks_of(self, kit, number):
+        for k, n, tracks in self._aa_tracks_by_door() or []:
+            if k == kit:
+                return tracks
+        return self.env['sale.order.line']
 
     def _aa_track_edit_target(self, kit_line_id):
         self.ensure_one()
@@ -264,6 +270,23 @@ class SaleOrder(models.Model):
         order.message_post(body=body)
         return {'old_total': round(old_total, 2), 'new_total': round(new_total, 2),
                 'notes': notes, 'invoice': invoice_note}
+
+
+def _door_colour(kit, tracks):
+    """The finish the door's tracks come in: what its tracks are now, else
+    the kit's Finish Color. Mill Finish and Galvanized are the same thing
+    (owner), and the prepared tracks come White, Black or Galvanized."""
+    for line in tracks:
+        facts = line.product_id._aa_track_facts()
+        if facts and facts.get('colour'):
+            return facts['colour']
+    finish = kit.product_id.product_template_attribute_value_ids.filtered(
+        lambda v: v.attribute_id.name == 'Finish Color')[:1].name or ''
+    if 'Black' in finish:
+        return 'Black'
+    if 'Galvani' in finish or 'Mill' in finish:
+        return 'Galvanized'
+    return 'White'
 
 
 def _num(value):

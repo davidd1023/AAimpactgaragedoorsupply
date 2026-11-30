@@ -6406,7 +6406,10 @@ Work Order Sheet read the kit, so they follow); the door's track lines go to
 prepared one priced per inch off the longest; unpaid invoice redone. LHR adds
 no tracks (the Quick Order's rule). Lift, high lift and springs are NOT
 touched - the dialog warns when the radius changes and the order has springs.
-Admin + confirmed order, any customer (like Change springs). Refused once a
+THE COLOUR is the door's current tracks' (`_door_colour`), else the kit's
+Finish Color with Mill Finish = Galvanized - NOT `_aa_door_rows`' colour, which
+only knows Black/White and re-picked a Galvanized door's tracks in White on
+staging (S00195). Admin + confirmed order, any customer (like Change springs). Refused once a
 Track Prep job of that door is started/done or a track delivered.
 
 A track line knows its door from "Tracks for Door N" in its name; with one
