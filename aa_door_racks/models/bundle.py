@@ -14,6 +14,16 @@ def _order_number(ref):
     return re.sub(r"(?i)^w\s*/?\s*o\s*#?\s*", "", ref).strip()
 
 
+def _mark_label(tag, idx):
+    """The mark of a door line on an order: the name typed on the Quick
+    Order line when there is one, otherwise A, B, C... in the order the lines
+    were entered - the way the AA Impact work order letters its marks."""
+    tag = re.sub(r"(?i)^\s*mark\s*[:#]?\s*", "", (tag or "").strip())
+    if tag:
+        return tag[:20]
+    return chr(65 + idx) if idx < 26 else str(idx + 1)
+
+
 def _inches_label(inches):
     inches = round(inches or 0.0, 2)
     feet = int(inches // 12)
@@ -66,10 +76,11 @@ class AaDoorBundle(models.Model):
             bundle.length = max(doors.mapped("width") or [0.0])
             bundle.height = engine.bundle_height(doors.mapped("panels"), rules)
 
-    @api.depends("door_ids.order_ref", "door_ids.state")
+    @api.depends("door_ids.order_ref", "door_ids.mark", "door_ids.state")
     def _compute_order_refs(self):
         for bundle in self:
-            refs = bundle.door_ids.filtered(lambda d: d.state == "stored").mapped("order_ref")
+            refs = [d.order_ref + (" %s" % d.mark if d.mark else "")
+                    for d in bundle.door_ids.filtered(lambda d: d.state == "stored")]
             bundle.order_refs = ", ".join(dict.fromkeys(r for r in refs if r))
 
     @api.depends("state", "level_id.code", "depth", "arm_from", "arm_to", "side_id.arm_positions", "stack_seq")
@@ -304,15 +315,26 @@ class AaDoorBundle(models.Model):
         rows = order._aa_door_rows() if hasattr(order, "_aa_door_rows") else []
         kits = order._aa_kit_lines() if hasattr(order, "_aa_kit_lines") else order.order_line.filtered(
             lambda l: "Hardware Kit" in (l.product_id.display_name or "") and l.product_uom_qty > 0)
+        marks = []
         for idx, row in enumerate(rows):
             kit = kits[idx] if idx < len(kits) else False
             m = re.search(r"(\d+)\s*Panels?", kit.product_id.display_name if kit else "")
-            for _i in range(max(1, int(row.get("qty") or 1))):
+            mark = _mark_label(row.get("tag"), idx)
+            qty = max(1, int(row.get("qty") or 1))
+            first = len(doors) + 1
+            for _i in range(qty):
                 doors.append({"width": row.get("width_in") or 0, "height": row.get("height_in") or 0,
-                              "panels": int(m.group(1)) if m else 0})
-        stored = self.env["aa.door"].search_count([("state", "=", "stored"), ("order_ref", "=", num)])
+                              "panels": int(m.group(1)) if m else 0, "mark": mark,
+                              "door_no": len(doors) + 1})
+            marks.append({"mark": mark, "qty": qty, "width": row.get("width_in") or 0,
+                          "height": row.get("height_in") or 0, "panels": int(m.group(1)) if m else 0,
+                          "doors": list(range(first, first + qty))})
+        stored_doors = self.env["aa.door"].search([("state", "=", "stored"), ("order_ref", "=", num)])
+        for mk in marks:
+            mk["on_rack"] = len(stored_doors.filtered(
+                lambda d, mk=mk: d.mark == mk["mark"] or (not d.mark and d.door_no in mk["doors"])))
         return {"found": True, "ref": num, "order": order.name, "customer": customer,
-                "doors": doors, "on_rack": stored}
+                "doors": doors, "marks": marks, "on_rack": len(stored_doors)}
 
     @api.model
     def _aa_find_order(self, num):
@@ -427,9 +449,13 @@ class AaDoorBundle(models.Model):
     SCAN_RX = re.compile(r"^\s*AAD[|;,]([^|;,]+)[|;,](\d*)[|;,]([\d.]*)[|;,]([\d.]*)[|;,](\d*)", re.I)
 
     @api.model
-    def board_scan(self, code, taken=None):
-        """One sticker scanned. taken: [{order_ref, door_no}] already in this bundle.
-        Returns {ok, door, msg, level} - level is info / warning / danger."""
+    def board_scan(self, code, taken=None, mark=None):
+        """One sticker scanned, or an AA order # typed by hand.
+        taken: [{order_ref, door_no}] already in this bundle.
+        mark: the mark picked for a typed order # that has more than one.
+        Returns {ok, door, msg, level} - level is info / warning / danger -
+        or {ok: False, choose: [marks]} when the order # was typed and the
+        order has several marks: the man at the rack says which door it is."""
         code = (code or "").strip()
         if not code:
             return {"ok": False, "msg": _("Nothing was scanned."), "level": "warning"}
@@ -443,20 +469,46 @@ class AaDoorBundle(models.Model):
         else:
             num, door_no, width, height, panels = _order_number(code), 0, 0.0, 0.0, 0
         info = self.board_lookup(num)
+        doors = info.get("doors") or []
+        marks = info.get("marks") or []
+        mine = [int(t.get("door_no") or 0) for t in taken if _order_number(t.get("order_ref")) == num]
+        if not door_no and len(marks) > 1 and not mark:
+            # TYPED, NOT SCANNED, AND THE ORDER HAS SEVERAL MARKS: the doors
+            # are different sizes, so which one is on the forklift is asked,
+            # never guessed. A sticker carries its door # and is not asked.
+            return {"ok": False, "level": "info", "ref": num, "order": info.get("order") or "",
+                    "customer": info.get("customer") or "",
+                    "choose": [dict(mk, in_bundle=sum(1 for n in mine if n in mk["doors"]))
+                               for mk in marks],
+                    "msg": _("Order %s has more than one mark - which door is it?", num)}
+        if not door_no and mark and marks:
+            mk = next((x for x in marks if x["mark"] == mark), None)
+            if not mk:
+                return {"ok": False, "level": "danger",
+                        "msg": _("Order %(o)s has no mark %(m)s.", o=num, m=mark)}
+            on_rack = set(self.env["aa.door"].search(
+                [("state", "=", "stored"), ("order_ref", "=", num)]).mapped("door_no"))
+            free = [n for n in mk["doors"] if n not in mine]
+            if not free:
+                return {"ok": False, "level": "warning",
+                        "msg": _("All %(c)s door(s) of mark %(m)s are already in this bundle.",
+                                 c=mk["qty"], m=mark)}
+            door_no = next((n for n in free if n not in on_rack), free[0])
         if not door_no:
-            door_no = 1 + sum(1 for t in taken if _order_number(t.get("order_ref")) == num)
+            door_no = 1 + len(mine)
         if any(_order_number(t.get("order_ref")) == num and int(t.get("door_no") or 0) == door_no for t in taken):
             return {"ok": False, "level": "warning",
                     "msg": _("Door %(n)s of order %(o)s is already scanned - one sticker per door.", n=door_no, o=num)}
-        doors = info.get("doors") or []
         if not (width and panels) and doors:
             if door_no > len(doors):
                 return {"ok": False, "level": "danger",
                         "msg": _("Order %(o)s has %(c)s door(s) and they are all scanned.", o=num, c=len(doors))}
             d = doors[door_no - 1]
             width, height, panels = width or d["width"], height or d["height"], panels or d["panels"]
+        door_mark = doors[door_no - 1]["mark"] if 0 < door_no <= len(doors) else ""
         door = {"order_ref": num, "door_no": door_no, "customer": info.get("customer") or "",
-                "order": info.get("order") or "", "width": width, "height": height, "panels": panels}
+                "order": info.get("order") or "", "width": width, "height": height, "panels": panels,
+                "mark": door_mark}
         msgs, level = [], "info"
         stored = self.env["aa.door"].search([("state", "=", "stored"), ("order_ref", "=", num)])
         same = stored.filtered(lambda d: d.door_no == door_no)
@@ -480,6 +532,7 @@ class AaDoorBundle(models.Model):
         bundle = self.create({"door_ids": [(0, 0, {
             "order_ref": _order_number(d.get("order_ref")),
             "door_no": int(d.get("door_no") or 0),
+            "mark": (d.get("mark") or "").strip() or False,
             "customer": (d.get("customer") or "").strip() or False,
             "width": float(d.get("width") or 0),
             "panels": int(d.get("panels") or 0),
@@ -568,6 +621,8 @@ class AaDoor(models.Model):
     bundle_id = fields.Many2one("aa.door.bundle", required=True, ondelete="cascade", index=True)
     order_ref = fields.Char(string="AA Order #", required=True, index=True)
     door_no = fields.Integer(string="Door #", help="Which door of the order (1, 2...) - from the sticker scan")
+    mark = fields.Char(help="Which mark of the order (A, B... or the name on the order line) - "
+                            "doors of different marks are different sizes.")
     customer = fields.Char()
     width = fields.Float(string="Width (in)", required=True)
     panels = fields.Integer(required=True, default=4)
@@ -594,6 +649,7 @@ class AaDoor(models.Model):
     def _board_door(self):
         self.ensure_one()
         return {"id": self.id, "order_ref": self.order_ref, "door_no": self.door_no or 0,
+                "mark": self.mark or "",
                 "customer": self.customer or "",
                 "width": self.width, "width_label": self.width_label, "panels": self.panels,
                 "bundle": self.bundle_id.id, "bundle_name": self.bundle_id.name,

@@ -36,7 +36,7 @@
                     <table style="width: 100%; font-size: 16px; border-collapse: collapse;">
                         <t t-foreach="b.door_ids.filtered(lambda d: d.state == 'stored')" t-as="d">
                             <tr style="border-top: 1px solid #000;">
-                                <td style="padding: 4px; font-weight: bold;" t-out="d.order_ref"/>
+                                <td style="padding: 4px; font-weight: bold;"><t t-out="d.order_ref"/><t t-if="d.mark"> · Mark <t t-out="d.mark"/></t></td>
                                 <td style="padding: 4px;" t-out="d.customer or ''"/>
                                 <td style="padding: 4px; text-align: right;"><t t-out="d.width_label"/> · <t t-out="d.panels"/> pnl</td>
                             </tr>

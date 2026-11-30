@@ -6373,6 +6373,21 @@ board between doors (none under the bottom one), and 5" is always left free
 above a stack for the forklift (a setting). A door leaves the rack when the Supply order whose PO Number
 is its AA order # is dispatched (`stock.picking._action_done`).
 
+### WHICH MARK IS THE DOOR (owner, 2026-11-30)
+
+*"cuando te ponga manual order # me deves a dar a escoger que marca es la
+puerta ya que aveces es una puerta mas grande que la otra"*. A TYPED order #
+used to take the next door of the order in line order, so a bundle holding the
+16' door of an order whose first line is a 9' was sized as a 9'. Now
+`board_scan(code, taken, mark)` answers `{choose: [marks]}` when the order #
+was typed (not an `AAD|` sticker) and the order has 2+ marks; the board shows
+one button per mark (size, panels, how many on the order / on the racks / in
+this bundle) and calls back with the mark. A mark is the kit row's `tag` (the
+Quick Order line's door name) or A, B, C... by row (`_mark_label`), and is
+stored on `aa.door.mark` and shown on the map, search, bundle label. The door
+# within the mark skips doors already in the bundle, then doors already on
+the racks. One mark = no question, as before.
+
 ## RAW TRACKS ARE VARIANTS TOO (owner, 2026-11-27)
 
 *"crea variantes con todos los tracks raws de todas sus medidas al igual que

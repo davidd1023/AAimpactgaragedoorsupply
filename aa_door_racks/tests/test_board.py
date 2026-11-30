@@ -194,3 +194,39 @@ class TestBoard(TransactionCase):
                 {"level": bundle.level_id.id, "depth": bundle.depth,
                  "arm_from": bundle.arm_from, "arm_to": bundle.arm_to},
             ])
+
+    def test_typed_order_asks_which_mark(self):
+        """A typed AA order # with two marks of different sizes is not guessed:
+        the board is asked which mark the door is, and that mark's size is used."""
+        from unittest.mock import patch
+        partner = self.env["res.partner"].create({"name": "AA Impact"})
+        kit4 = self.env["product.product"].create({"name": "AA-1200 Hardware Kit (White, 4 Panels)"})
+        kit5 = self.env["product.product"].create({"name": "AA-1600 Hardware Kit (White, 5 Panels)"})
+        self.env["sale.order"].create({
+            "partner_id": partner.id, "client_order_ref": "W/O 1077 - MARKS",
+            "order_line": [(0, 0, {"product_id": kit4.id, "product_uom_qty": 2}),
+                           (0, 0, {"product_id": kit5.id, "product_uom_qty": 1})]})
+        rows = [{"tag": "", "width_in": 108, "height_in": 84, "qty": 2},
+                {"tag": "", "width_in": 192, "height_in": 96, "qty": 1}]
+        SaleOrder = type(self.env["sale.order"])
+        with patch.object(SaleOrder, "_aa_door_rows", lambda self: rows, create=True), \
+                patch.object(SaleOrder, "_aa_kit_lines", lambda self: self.order_line, create=True):
+            ask = self.Bundle.board_scan("1077", [])
+            self.assertFalse(ask["ok"])
+            self.assertEqual([m["mark"] for m in ask["choose"]], ["A", "B"])
+            b = self.Bundle.board_scan("1077", [], "B")
+            self.assertTrue(b["ok"])
+            self.assertEqual((b["door"]["mark"], b["door"]["door_no"], b["door"]["width"], b["door"]["panels"]),
+                             ("B", 3, 192, 5))
+            a1 = self.Bundle.board_scan("1077", [], "A")
+            a2 = self.Bundle.board_scan("1077", [{"order_ref": "1077", "door_no": a1["door"]["door_no"]}], "A")
+            self.assertEqual((a1["door"]["door_no"], a2["door"]["door_no"]), (1, 2))
+            full = self.Bundle.board_scan("1077", [{"order_ref": "1077", "door_no": 3}], "B")
+            self.assertFalse(full["ok"])
+            # a sticker carries its door # and is never asked
+            sticker = self.Bundle.board_scan("AAD|1077|3|192|96|5", [])
+            self.assertTrue(sticker["ok"])
+            self.assertEqual(sticker["door"]["mark"], "B")
+            saved = self.Bundle.board_receive([b["door"]], self.Bundle.board_suggest([b["door"]])["spots"][0])
+            self.assertEqual(self.Bundle.browse(saved["id"]).door_ids.mark, "B")
+            self.assertEqual(self.Bundle.board_scan("1077", [])["choose"][1]["on_rack"], 1)

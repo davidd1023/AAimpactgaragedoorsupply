@@ -12,7 +12,8 @@ function doorFrom(order, door) {
     const w = door.width || 0;
     const ft = Math.floor(w / 12 + 1e-9);
     return {
-        order_ref: order.ref, door_no: door.door_no || 0, customer: order.customer || "", order: order.order || "",
+        order_ref: order.ref, door_no: door.door_no || 0, mark: door.mark || "",
+        customer: order.customer || "", order: order.order || "",
         feet: w ? String(ft) : "", inches: w ? String(Math.round((w - ft * 12) * 100) / 100) : "",
         height: door.height || 0, panels: door.panels || "",
         locked: Boolean(w && door.panels),
@@ -46,6 +47,7 @@ export class RackBoard extends Component {
             lookupMsg: "",
             lookupLevel: "info",
             bundleSize: 0,         // 1 = single, 2 = double; one sticker scanned per door
+            choose: null,          // {code, ref, order, customer, marks} - a typed order # with several marks
             block: { picked: [], note: "" },
             selectedBlock: null,
             spots: [],
@@ -209,6 +211,7 @@ export class RackBoard extends Component {
     }
     chooseSize(n) {
         this.state.bundleSize = n;
+        this.state.choose = null;
         this.state.doors = [];
         this.state.spots = [];
         this.state.chosen = null;
@@ -221,19 +224,26 @@ export class RackBoard extends Component {
     get scanDone() {
         return this.state.bundleSize && this.state.doors.length >= this.state.bundleSize;
     }
-    async scan(ev) {
+    async scan(ev, mark) {
         if (ev && ev.key && ev.key !== "Enter") {
             return;
         }
-        const code = this.state.lookup.trim();
+        const code = mark ? this.state.choose.code : this.state.lookup.trim();
         this.state.lookup = "";
+        this.state.choose = null;
         if (!code || this.scanDone) {
             return;
         }
         const taken = this.state.doors.map((d) => ({ order_ref: d.order_ref, door_no: d.door_no }));
-        const res = await this.orm.call("aa.door.bundle", "board_scan", [code, taken]);
+        const res = await this.orm.call("aa.door.bundle", "board_scan", [code, taken, mark || false]);
         this.state.lookupMsg = res.msg || "";
         this.state.lookupLevel = res.level || "info";
+        if (res.choose) {
+            // a typed order # with several marks: pick which door this is
+            this.state.choose = { code, ref: res.ref, order: res.order, customer: res.customer, marks: res.choose };
+            this.state.lookupMsg = "";   // the buttons already ask the question
+            return;
+        }
         if (res.ok) {
             const d = res.door;
             this.state.doors.push(doorFrom({ ref: d.order_ref, customer: d.customer, order: d.order }, d));
@@ -245,6 +255,14 @@ export class RackBoard extends Component {
                 return;
             }
         }
+        this.focusScan();
+    }
+    pickMark(mark) {
+        return this.scan(null, mark);
+    }
+    cancelChoose() {
+        this.state.choose = null;
+        this.state.lookupMsg = "";
         this.focusScan();
     }
     get cameraOk() {
@@ -263,6 +281,10 @@ export class RackBoard extends Component {
             await this.scan();
         }
     }
+    markSize(mk) {
+        return (mk.width ? feetLabel(mk.width) : "?") + (mk.height ? ` x ${feetLabel(mk.height)}` : "") +
+            (mk.panels ? ` · ${mk.panels} panels` : "");
+    }
     removeDoor(idx) {
         this.state.doors.splice(idx, 1);
         this.state.spots = [];
@@ -276,6 +298,7 @@ export class RackBoard extends Component {
         return this.state.doors.map((d) => ({
             order_ref: d.order_ref,
             door_no: d.door_no || 0,
+            mark: d.mark || "",
             customer: d.customer,
             width: (parseFloat(d.feet) || 0) * 12 + (parseFloat(d.inches) || 0),
             panels: parseInt(d.panels) || 0,
