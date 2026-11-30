@@ -59,6 +59,8 @@
       .section-group .head { display: flex; align-items: center;
                              justify-content: space-between; gap: 12px; }
       .section-group .head h2 { margin: 0 0 8px; }
+      .item .specs { display: block; margin-top: 4px; }
+      .item .spec { display: block; font-size: 0.9em; color: #555; }
       .confirm-all { white-space: nowrap; }
       .ticked { color: #1b8f4d; font-weight: bold; }
       .missed { color: #b03030; font-weight: bold; }
@@ -203,6 +205,14 @@
                     <t t-esc="item['uom']"/>
                     -
                     <t t-esc="item['name']"/>
+                    <!-- WHAT WAS MADE, not just how many (owner,
+                         2026-11-30): the spring spec, or the motor's own
+                         description. -->
+                    <span t-if="item.get('specs')" class="specs">
+                      <t t-foreach="item['specs']" t-as="spec">
+                        <span class="spec" t-esc="spec"/>
+                      </t>
+                    </span>
                   </span>
                 </label>
               </t>
