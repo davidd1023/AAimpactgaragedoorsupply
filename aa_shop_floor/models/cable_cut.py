@@ -20,8 +20,10 @@ the AA calculator's, worked out from the door the cable belongs to:
   * SHOP FLOOR and STICKER: the Cut row and the box sticker print the same
     figure (`_aa_cable_cut_inches(product, line)`).
 
-High lift and LHR doors still have no prepared pair to put on the order
-(door_options.py notes "AA cuts it"); that is unchanged.
+Since 2026-12-01 every box that asks for cables gets a pair line - a 9' door,
+a high-lift or an LHR door takes the nearest pair of its cable size as the
+carrier (door_options.py `_cable_pair`) - and the door's height is read off
+the kit's note when its field is empty.
 """
 
 import re
@@ -31,6 +33,7 @@ from odoo import api, models
 from .box_sticker import aa_calculator_ftsc_cable
 from .sale_order import is_prepared_cable
 
+KIT_HEIGHT = re.compile(r'\bH ([\d.]+)"')
 CABLE_TRACK = re.compile(r'(\d)"\s*Track\s*\((\d+)R\)', re.I)
 
 
@@ -63,7 +66,15 @@ class SaleOrderLine(models.Model):
         if not is_prepared_cable(self.product_id):
             return 0.0
         kit = self._aa_cable_door_line()
-        if not kit or not kit.aa_door_height_in:
+        # THE KIT LINE OFTEN HAS NO HEIGHT FIELD SET: the Quick Order only
+        # wrote the door into its note ("W 129\" x H 99\"") until 2026-12-01,
+        # so every box on the order book fell back to the pair's recipe. The
+        # note is read when the field is empty, as the box sticker does.
+        height = kit.aa_door_height_in if kit else 0.0
+        if kit and not height:
+            hit = KIT_HEIGHT.search(kit.name or "")
+            height = float(hit.group(1)) if hit else 0.0
+        if not kit or not height:
             return 0.0
         fields_ = kit._fields
         track = kit.aa_track_type if "aa_track_type" in fields_ else False
@@ -76,7 +87,7 @@ class SaleOrderLine(models.Model):
         if not drum:
             drum = kit.product_id.product_template_attribute_value_ids.filtered(
                 lambda v: v.attribute_id.name == "Drum")[:1].name or False
-        _ftsc, cable = aa_calculator_ftsc_cable(kit.aa_door_height_in, track, lift, high, drum)
+        _ftsc, cable = aa_calculator_ftsc_cable(height, track, lift, high, drum)
         return float(cable or 0.0)
 
     # --- the pair's recipe --------------------------------------------------

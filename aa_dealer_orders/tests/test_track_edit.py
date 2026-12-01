@@ -122,3 +122,33 @@ class TrackEditCase(TransactionCase):
         order = self._order()
         with self.assertRaises(UserError):
             order.aa_change_tracks(order._aa_kit_lines().id, "4-99R")
+
+
+@tagged("post_install", "-at_install")
+class CablePairCase(TransactionCase):
+    """Every box that asks for cables gets a cable line (owner, 2026-12-01)."""
+
+    def setUp(self):
+        super().setUp()
+        from odoo.addons.aa_dealer_orders.door_options import Catalog
+        self.catalog = Catalog(self.env)
+        if not self.catalog.cables:
+            self.skipTest("no prepared cable pairs in this catalogue")
+
+    def _cables(self, **door):
+        base = {"width": 120, "height": 99, "lift": "standard", "high_lift": 0, "track_type": "3-15R",
+                "drum": "D400-96", "color": "White", "tracks": False, "cables": True, "trims": ""}
+        base.update(door)
+        items, notes = self.catalog.door_items(base)
+        return [p for p, _q, label in items if label == "Cables"], notes
+
+    def test_a_nine_foot_door_still_gets_a_pair_of_its_size(self):
+        pairs, _notes = self._cables()
+        self.assertEqual(len(pairs), 1)
+        self.assertIn('1/8"', pairs[0].display_name)
+
+    def test_high_lift_and_lhr_get_a_pair(self):
+        for door in ({"lift": "highlift", "high_lift": 17, "drum": "D525-54"},
+                     {"track_type": "3-LHR"}):
+            pairs, _notes = self._cables(**door)
+            self.assertEqual(len(pairs), 1, door)

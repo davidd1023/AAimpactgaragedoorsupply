@@ -51,3 +51,17 @@ class CableCutCase(TransactionCase):
         # Every leg of the delivery takes the same feet: 2 x 119" = 19.83 ft, not 21.5.
         for move in reel_moves:
             self.assertAlmostEqual(move.product_uom_qty, 2 * 119 / 12.0, places=2)
+
+    def test_a_kit_with_its_height_only_in_the_note(self):
+        """The Quick Order wrote the door into the kit's note and left the
+        height field empty (2026-12-01: every kit on Prod). The note is read."""
+        self.kit_line.write({"aa_door_height_in": 0,
+                             "name": "AA-1600 Kit\nTrack: 3\" 15R | Lift: Standard | W 129\" x H 98\" | 444 lb"})
+        self.assertEqual(self.cable_line._aa_cable_cut_calc(), 119.0)
+
+    def test_high_lift_is_cut_by_the_calculator_too(self):
+        # 96" door, 17" high lift, D525-54, 3" 15R:
+        # vertical (96-8)+(17-9) = 96; FTSC 96+17+3.125 = 116.125; cable ceil(116.125+66-17) = 166.
+        self.kit_line.write({"aa_lift_type": "highlift", "aa_high_lift": 17, "aa_drum": "D525-54",
+                             "aa_door_height_in": 96})
+        self.assertEqual(self.cable_line._aa_cable_cut_calc(), 166.0)

@@ -457,8 +457,19 @@ class AADealerOrder(AAOptionPricing, http.Controller):
             'note': notes and notes.strip()[:2000] or False,
         })
         for variant, no_variant, qty, note, track_vals, extras, idx, line in order_lines:
+            # The door's size on the kit line itself: the lift cable is cut,
+            # priced and taken off the reel from it (aa_shop_floor cable_cut.py).
+            size_vals = {}
+            for key, field in (('height_in', 'aa_door_height_in'), ('width_in', 'aa_door_width_in')):
+                try:
+                    value = float(line.get(key) or 0)
+                except (TypeError, ValueError):
+                    value = 0.0
+                if value and field in request.env['sale.order.line']._fields:
+                    size_vals[field] = value
             sol = request.env['sale.order.line'].sudo().create({
                 **track_vals,
+                **size_vals,
                 'order_id': order.id,
                 'product_id': variant.id,
                 'product_no_variant_attribute_value_ids': [fields.Command.set(no_variant.ids)],

@@ -153,6 +153,17 @@ class Catalog:
                       if s == size and c == color and length >= needed)
         return fits[0][1] if fits else None
 
+    def _cable_pair(self, size, feet, radius):
+        """The prepared pair of this cable size for (feet, radius), else the
+        nearest one of the same size: the next taller door first, then the
+        same radius."""
+        exact = self.cables.get((size, feet, radius))
+        if exact:
+            return exact
+        near = sorted((abs(f - feet), f < feet, r != radius, f, p.id, p)
+                      for (s, f, r), p in self.cables.items() if s == size)
+        return near[0][-1] if near else None
+
     def door_items(self, door):
         """door: dict(width, height, lift, high_lift, track_type, drum, color, tracks, cables, trims).
 
@@ -190,18 +201,23 @@ class Catalog:
             size = cable_size(door.get('drum'), lift)
             if not height:
                 notes.append("Cable Drums: enter the door height")
-            elif lift == 'highlift':
-                notes.append(f"Cable Drums: high-lift {size} cables are cut by AA")
-            elif 'LHR' in track:
-                notes.append(f"Cable Drums: LHR {size} cables are cut by AA")
             else:
+                # EVERY BOX THAT ASKS FOR CABLES GETS ITS CABLE LINE (owner,
+                # 2026-12-01). The cut, the price and the reel taken are the
+                # AA calculator's, worked out from the door on the kit line
+                # (aa_shop_floor cable_cut.py), so the prepared pair is only
+                # the carrier of the cable SIZE: a 9' door, a high-lift or an
+                # LHR door takes the nearest pair of its size instead of no
+                # line at all - which left cables unbilled and the reel uncounted.
                 radius = '12' if track.endswith('12R') else '15'
                 feet = max(7, math.ceil(height / 12.0 - 1e-9))
-                p = self.cables.get((size, feet, radius))
+                p = self._cable_pair(size, feet, radius)
                 if p:
                     items.append((p, CABLE_QTY_PER_DOOR, 'Cables'))
+                    if self.cables.get((size, feet, radius)) != p or lift == 'highlift' or 'LHR' in track:
+                        notes.append(f"Cable Drums: {size} cut to this door by the AA calculator")
                 else:
-                    notes.append(f"Cable Drums: no prepared {size} pair for a {feet}' door ({radius}R) - AA cuts it")
+                    notes.append(f"Cable Drums: no {size} cable product found - AA cuts it")
 
         trim = door.get('trims')
         if trim:

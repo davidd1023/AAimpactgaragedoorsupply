@@ -1304,6 +1304,28 @@ length. STOCK: `stock.rule.run` explodes the pair itself and takes the reel at
 A door that does not say enough (no height, 2" 15R, no drum) falls back to the
 recipe, as before. High lift / LHR still have no prepared pair (AA cuts them).
 
+### EVERY BOX THAT ASKS FOR CABLES GETS A CABLE LINE (owner, 2026-12-01)
+
+*"revisa que todas las ordenes que llevan hw box llevan cable"* - an audit of
+the 117 Prod orders with a box found two without one, both having asked for
+cables: S00200 (W/O 993, 9' doors on D400-96 - no 1/8" pair for 9') and
+S00190 (W/O 955, high lift). The Quick Order wrote "AA cuts it" and no line,
+so the cable was never billed nor taken off the reel. Then *"si arreglalas"*.
+
+**AND THE CALCULATOR CUT NEVER APPLIED ON PROD.** `_aa_cable_cut_calc` read
+`kit.aa_door_height_in`, and the Quick Order never set it - **all 164 kit
+lines on Prod had 0** - so every pair fell back to its recipe for cut, price
+and reel. The tests set the field by hand, which is why they passed. Now the
+Quick Order writes `aa_door_height_in` / `aa_door_width_in` on the kit line,
+and the calc reads `H 99"` off the kit's note when the field is empty
+(`KIT_HEIGHT`), as the box sticker already did.
+
+`Catalog._cable_pair`: the exact (size, feet, radius) pair, else the nearest
+pair of the same SIZE (next taller door first, then same radius) - for 9'
+doors, high lift and LHR alike. The pair only carries the cable size; cut,
+price and reel are the calculator's. `TRACK_OFFSET` has no `2-15R`, so a
+2" 15R door still falls back to the recipe.
+
 ## The catalogue: ONE PRODUCT PER PART (owner, 2026-10-21)
 
 *"ebp, hinges, rollers, shafts, angles, trims, and brackets should be one
