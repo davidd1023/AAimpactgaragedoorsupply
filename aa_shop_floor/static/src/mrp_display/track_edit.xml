@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="aa_shop_floor.TrackEditDialog">
+        <Dialog title="'Change tracks - ' + props.order + ' - ' + item.door" size="'md'">
+            <div class="small text-muted mb-2">
+                <t t-if="item.size"><t t-esc="item.size"/> · </t><t t-esc="item.lift"/>
+                <t t-if="item.qty > 1"> · <t t-esc="item.qty"/> doors</t>
+                · now <b t-esc="item.track_label"/>
+            </div>
+            <div t-if="item.tracks.length" class="small mb-2">
+                <t t-foreach="item.tracks" t-as="t" t-key="t_index"><div t-esc="t"/></t>
+            </div>
+            <div t-else="" class="small text-muted mb-2">This door has no tracks on the order.</div>
+
+            <label class="form-label small mb-1">New track type</label>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <t t-foreach="item.types" t-as="tt" t-key="tt.value">
+                    <button type="button" class="btn"
+                            t-att-class="ui.type === tt.value ? 'btn-primary' : 'btn-outline-primary'"
+                            t-on-click="() => this.choose(tt.value)" t-esc="tt.label"/>
+                </t>
+            </div>
+
+            <div t-if="ui.preview and !unchanged" class="border rounded p-2 bg-light">
+                <div class="fw-bold mb-1">New tracks</div>
+                <t t-foreach="ui.preview.lines" t-as="l" t-key="l_index">
+                    <div class="d-flex justify-content-between small gap-3">
+                        <span><t t-esc="l.name"/> x<t t-esc="l.qty"/></span>
+                        <span t-esc="money(l.subtotal)"/>
+                    </div>
+                </t>
+                <div t-if="!ui.preview.lines.length" class="small">No prepared tracks.</div>
+                <t t-foreach="ui.preview.notes" t-as="n" t-key="n_index">
+                    <div class="small text-muted" t-esc="n"/>
+                </t>
+                <div class="mt-1">
+                    Price: <t t-esc="money(ui.preview.old_total)"/> -> <b t-esc="money(ui.preview.new_total)"/>
+                    <span class="text-muted small"> (tracks, before tax)</span>
+                </div>
+                <div t-if="ui.preview.rollers" class="small text-warning fw-bold mt-1">
+                    The kit carries <t t-esc="ui.preview.rollers"/> - the rollers in the box are not changed.
+                </div>
+                <div t-if="ui.preview.radius_changed and ui.preview.has_springs" class="small text-warning fw-bold mt-1">
+                    The radius changes: check the springs with Change springs - the turns depend on it.
+                </div>
+            </div>
+            <div t-if="unchanged" class="small text-muted">Pick a different track type.</div>
+            <div t-if="ui.error" class="text-danger small mt-2" t-esc="ui.error"/>
+
+            <t t-set-slot="footer">
+                <button class="btn btn-primary" t-att-disabled="unchanged or !ui.preview or ui.busy"
+                        t-on-click="save">Save and update the order</button>
+                <button class="btn btn-secondary" t-on-click="props.close">Cancel</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

@@ -6388,6 +6388,40 @@ stored on `aa.door.mark` and shown on the map, search, bundle label. The door
 # within the mark skips doors already in the bundle, then doors already on
 the racks. One mark = no question, as before.
 
+## ADMIN: CHANGE A DOOR'S TRACKS BEFORE JORGE (owner, 2026-11-30)
+
+*"aveces nosotros cambiamos de tracks 2\" y 3\" quiero q admin pueda cambiar
+los tracks de cualquier tipo de configuracion de tracks q tenemos antes de
+mandarle la orden a jorge"*. Shop Floor > Overview list > open an order >
+**Tracks (admin): Change tracks**, one row per door (kit line). Server in
+`aa_dealer_orders/track_edit.py`, dialog in
+`aa_shop_floor/static/src/mrp_display/track_edit.*`, board key `tracks_edit`
+(asked through hasattr, like `parts`).
+
+Picks one of the five `AA_TRACK_TYPES`. The kit line gets the new
+`aa_track_type` and its note's `Track:` segment (sticker, FTSC, cable cut and
+Work Order Sheet read the kit, so they follow); the door's track lines go to
+0 with their Track Prep jobs cancelled; new ones are picked by
+`Catalog.door_items` exactly as the Quick Order does, a track longer than any
+prepared one priced per inch off the longest; unpaid invoice redone. LHR adds
+no tracks (the Quick Order's rule). Lift, high lift and springs are NOT
+touched - the dialog warns when the radius changes and the order has springs.
+THE COLOUR is the door's current tracks' (`_door_colour`), else the kit's
+Finish Color with Mill Finish = Galvanized - NOT `_aa_door_rows`' colour, which
+only knows Black/White and re-picked a Galvanized door's tracks in White on
+staging (S00195). THE KIT'S TRACK ROLLERS (2"/3", a kit attribute and box
+components) are NOT swapped - the dialog warns (`_roller_mismatch`); asked the
+owner whether to swap them. Proved on staging S00195 door 1, 3" 15R -> 2" 15R:
+door 1's MO cancelled, door 2's identical-product MO kept, new 2" MO and custom
+track job raised, INV/2026/00008 redone. Admin + confirmed order, any customer (like Change springs). Refused once a
+Track Prep job of that door is started/done or a track delivered.
+
+A track line knows its door from "Tracks for Door N" in its name; with one
+kit every track line is that door's, with several and an unnamed line the
+board refuses. `_aa_door_track_jobs` keeps only jobs whose destination move's
+sale line is one of THESE lines, because `_aa_part_jobs` finds prepared-track
+jobs by order + product and would take another door's identical track too.
+
 ## RAW TRACKS ARE VARIANTS TOO (owner, 2026-11-27)
 
 *"crea variantes con todos los tracks raws de todas sus medidas al igual que
