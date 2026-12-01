@@ -2,6 +2,7 @@ from . import controllers
 from . import models
 from . import add_parts
 from . import track_edit
+from . import missing_cables
 from . import resale
 from . import custom_kit
 from . import custom_kit_zero_price
